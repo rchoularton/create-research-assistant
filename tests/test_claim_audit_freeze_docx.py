@@ -128,22 +128,186 @@ def test_freeze_writes_outputs_and_records_hash_in_ledger(tmp_path):
     assert events[-1]["docx_sha256"] == meta["docx"]["sha256"]
 
 
-def test_resolve_uses_the_single_docx_in_drafts(tmp_path):
+def _paper(tmp_path, cfg=None):
     root = tmp_path / "my project"
-    docx = _make_docx(root / "papers" / PAPER / "drafts" / "manuscript.docx")
-    (root / "papers" / PAPER / "config.json").write_text(
-        json.dumps({"title": "x", "current_version": 1}), encoding="utf-8")
-    # No current_draft: the one .docx in drafts/ is used; nothing else is consulted.
+    (root / "papers" / PAPER / "drafts").mkdir(parents=True)
+    if cfg is not None:
+        (root / "papers" / PAPER / "config.json").write_text(json.dumps(cfg),
+                                                             encoding="utf-8")
+    return root, root / "papers" / PAPER / "drafts"
+
+
+def test_resolve_uses_the_single_docx_in_drafts(tmp_path):
+    # Wren's example config ships onedrive_path as "": drafts/ only.
+    root, drafts = _paper(tmp_path, {"title": "x", "onedrive_path": ""})
+    docx = _make_docx(drafts / "manuscript.docx")
+    _make_docx(drafts / "~$nuscript.docx")          # Word lock file: ignored
     assert F.resolve_submitted_docx(PAPER, root) == docx
 
 
-def test_resolve_prefers_current_draft_and_refuses_to_guess(tmp_path):
-    root = tmp_path / "my project"
-    drafts = root / "papers" / PAPER / "drafts"
-    _make_docx(drafts / "a.docx")
-    b = _make_docx(drafts / "b.docx")
-    with pytest.raises(FileNotFoundError, match="--docx"):
+def test_resolve_uses_the_single_docx_in_the_sync_folder(tmp_path):
+    ext = tmp_path / "sync folder"
+    root, _ = _paper(tmp_path, {"onedrive_path": str(ext)})
+    docx = _make_docx(ext / "submitted.docx")
+    assert F.resolve_submitted_docx(PAPER, root) == docx
+
+
+def test_resolve_refuses_several_docx_across_folders(tmp_path):
+    ext = tmp_path / "sync folder"
+    root, drafts = _paper(tmp_path, {"onedrive_path": str(ext)})
+    a = _make_docx(drafts / "a.docx")
+    b = _make_docx(ext / "b.docx")
+    with pytest.raises(FileNotFoundError, match="--docx") as e:
         F.resolve_submitted_docx(PAPER, root)
-    (root / "papers" / PAPER / "config.json").write_text(
-        json.dumps({"current_draft": "b.docx"}), encoding="utf-8")
-    assert F.resolve_submitted_docx(PAPER, root) == b
+    assert str(a) in str(e.value) and str(b) in str(e.value)
+
+
+def test_resolve_refuses_several_docx_in_drafts(tmp_path):
+    root, drafts = _paper(tmp_path)
+    _make_docx(drafts / "a.docx")
+    _make_docx(drafts / "b.docx")
+    with pytest.raises(FileNotFoundError, match="2 .docx files"):
+        F.resolve_submitted_docx(PAPER, root)
+
+
+def test_resolve_none_names_the_folders_searched(tmp_path):
+    ext = tmp_path / "sync folder"
+    ext.mkdir()
+    root, drafts = _paper(tmp_path, {"onedrive_path": str(ext)})
+    with pytest.raises(FileNotFoundError, match="no .docx") as e:
+        F.resolve_submitted_docx(PAPER, root)
+    assert str(drafts) in str(e.value) and str(ext) in str(e.value)
+
+
+def test_resolve_current_draft_in_one_folder(tmp_path):
+    ext = tmp_path / "sync folder"
+    root, drafts = _paper(tmp_path, {"onedrive_path": str(ext),
+                                     "current_draft": "final.docx"})
+    _make_docx(drafts / "older.docx")
+    final = _make_docx(ext / "final.docx")
+    assert F.resolve_submitted_docx(PAPER, root) == final
+
+
+def test_resolve_current_draft_in_both_identical(tmp_path):
+    ext = tmp_path / "sync folder"
+    root, drafts = _paper(tmp_path, {"onedrive_path": str(ext),
+                                     "current_draft": "final.docx"})
+    local = _make_docx(drafts / "final.docx")
+    ext.mkdir()
+    (ext / "final.docx").write_bytes(local.read_bytes())
+    assert F.resolve_submitted_docx(PAPER, root) == local
+
+
+def test_resolve_current_draft_in_both_different(tmp_path):
+    ext = tmp_path / "sync folder"
+    root, drafts = _paper(tmp_path, {"onedrive_path": str(ext),
+                                     "current_draft": "final.docx"})
+    local = _make_docx(drafts / "final.docx")
+    remote = _make_docx(ext / "final.docx", _p("A different 999."))
+    with pytest.raises(FileNotFoundError, match="SHA256") as e:
+        F.resolve_submitted_docx(PAPER, root)
+    assert str(local) in str(e.value) and str(remote) in str(e.value)
+
+
+def test_resolve_current_draft_in_neither(tmp_path):
+    ext = tmp_path / "sync folder"
+    root, drafts = _paper(tmp_path, {"onedrive_path": str(ext),
+                                     "current_draft": "final.docx"})
+    _make_docx(drafts / "other.docx")
+    with pytest.raises(FileNotFoundError, match="not found in") as e:
+        F.resolve_submitted_docx(PAPER, root)
+    assert str(drafts) in str(e.value) and str(ext) in str(e.value)
+
+
+def test_cli_prints_resolved_path_to_stderr(tmp_path):
+    import subprocess
+    root, drafts = _paper(tmp_path)
+    docx = _make_docx(drafts / "manuscript.docx")
+    r = subprocess.run(
+        [sys.executable, str(REPO_ROOT / "scripts" / "audit" / "freeze_docx.py"),
+         "--paper", PAPER, "--run", "2026-01-01_v1", "--repo-root", str(root)],
+        capture_output=True, text=True, timeout=30)
+    assert r.returncode == 0, r.stderr
+    assert f"resolved manuscript: {docx}" in r.stderr
+    r2 = subprocess.run(
+        [sys.executable, str(REPO_ROOT / "scripts" / "audit" / "freeze_docx.py"),
+         "--paper", PAPER, "--run", "2026-01-01_v2", "--repo-root", str(root),
+         "--docx", str(docx)], capture_output=True, text=True, timeout=30)
+    assert r2.returncode == 0 and "resolved manuscript" not in r2.stderr
+
+
+# --------------------------------------------------------------------------- #
+# Fix round 1: every paragraph exactly once, in document order
+# --------------------------------------------------------------------------- #
+
+MC_NS = ('xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" '
+         'xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape" '
+         'xmlns:v="urn:schemas-microsoft-com:vml"')
+
+
+def _p(text):
+    return f'<w:p><w:r><w:t>{text}</w:t></w:r></w:p>'
+
+
+def _sdt(inner):
+    return f'<w:sdt><w:sdtPr/><w:sdtContent>{inner}</w:sdtContent></w:sdt>'
+
+
+def test_body_content_control_paragraphs_are_extracted_in_order():
+    body = _p("First 11.") + _sdt(_p("Inside control 22.")) + _p("Last 33.")
+    assert F.extract_text_accepted(_doc(body)).split("\n") == [
+        "First 11.", "Inside control 22.", "Last 33."]
+
+
+def test_content_control_inside_a_table_cell():
+    body = ('<w:tbl><w:tr><w:tc>' + _sdt(_p("cell 44")) + '</w:tc>'
+            '<w:tc>' + _p("cell 55") + '</w:tc></w:tr></w:tbl>')
+    root = _doc(body)
+    rows = F.extract_tables(root)[0]["rows"]
+    assert [c["text"] for c in rows[0]] == ["cell 44", "cell 55"]
+    # table text stays out of the body text
+    assert F.extract_text_accepted(root) == ""
+
+
+def test_content_control_wrapping_rows_and_cells():
+    body = ('<w:tbl>' + _sdt('<w:tr><w:tc>' + _p("r0") + '</w:tc>'
+                             + _sdt('<w:tc>' + _p("r0c1") + '</w:tc>') + '</w:tr>')
+            + '<w:tr><w:tc>' + _p("r1") + '</w:tc></w:tr></w:tbl>')
+    t = F.extract_tables(_doc(body))[0]
+    assert t["n_rows"] == 2
+    assert [[c["text"] for c in r] for r in t["rows"]] == [["r0", "r0c1"], ["r1"]]
+
+
+def test_nested_table_text_extracted_once_in_its_own_table():
+    inner = '<w:tbl><w:tr><w:tc>' + _p("inner 77") + '</w:tc></w:tr></w:tbl>'
+    body = ('<w:tbl><w:tr><w:tc>' + _p("outer 66") + inner + '</w:tc></w:tr></w:tbl>'
+            + _p("Body 88."))
+    root = _doc(body)
+    tables = F.extract_tables(root)
+    assert [t["table_index"] for t in tables] == [0, 1]
+    assert tables[0]["rows"][0][0]["text"] == "outer 66"       # not "outer 66 inner 77"
+    assert tables[1]["rows"][0][0] == {"row": 0, "col": 0, "text": "inner 77",
+                                       "structural": "TBL:1:r0:c0"}
+    assert F.extract_text_accepted(root) == "Body 88."
+
+
+def test_text_box_choice_kept_fallback_skipped():
+    """A text box is stored under mc:Choice and again under mc:Fallback. The
+    source extracted its text twice; it must appear once."""
+    box = '<w:txbxContent>' + _p("Box says 42.") + '</w:txbxContent>'
+    body = ('<w:p><w:r><w:t>Before.</w:t></w:r><w:r><mc:AlternateContent>'
+            f'<mc:Choice Requires="wps"><w:drawing><wps:wsp><wps:txbx>{box}'
+            '</wps:txbx></wps:wsp></w:drawing></mc:Choice>'
+            f'<mc:Fallback><w:pict><v:shape><v:textbox>{box}</v:textbox>'
+            '</v:shape></w:pict></mc:Fallback>'
+            '</mc:AlternateContent></w:r><w:r><w:t>After.</w:t></w:r></w:p>')
+    xml = f'<w:document {WNS} {MC_NS}><w:body>{body}</w:body></w:document>'
+    text = F.extract_text_accepted(ET.fromstring(xml))
+    assert text.count("Box says 42.") == 1, text
+    assert " ".join(text.split()) == "Before. Box says 42. After."
+
+
+def test_caption_inside_content_control_is_found():
+    body = _p("Intro text here.") + _sdt(_p("Figure 2. Outcomes by arm; bars show counts."))
+    caps = F.extract_captions(_doc(body))
+    assert len(caps) == 1 and caps[0]["para_index"] == 1

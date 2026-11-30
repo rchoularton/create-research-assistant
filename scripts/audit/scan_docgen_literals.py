@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Doc-gen literal scanner  --  Component 2 of the /claim-audit system.
+Doc-gen literal scanner  --  part of the /claim-audit system.
 
 Finds values that reach a manuscript WITHOUT passing through the analysis
 pipeline, and are therefore "unverified by construction". Two mechanisms
@@ -68,6 +68,7 @@ STAT_VOCAB = (
 )
 
 # Vocabulary that marks a table cell as a *claim* rather than a label.
+# "phase" is a generic token for trial or project phases ("Phase 3").
 PHASE_VOCAB = ("phase",)
 
 SEVERITY_ORDER = {"LOW": 0, "MEDIUM": 1, "HIGH": 2}

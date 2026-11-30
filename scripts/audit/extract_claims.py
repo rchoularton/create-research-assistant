@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Claims extractor  --  Component 4, Phase 3 of the /claim-audit system.
+Claims extractor  --  the extraction step of the /claim-audit system.
 
 Extract EVERY claim BEFORE verifying any of them. Building the manifest first is
 what makes coverage measurable. Without a manifest, a "120/120 verified"
@@ -50,6 +50,7 @@ import ledger as L  # noqa: E402
 
 # A numeric token: integers, decimals, thousands, percentages, ranges, "Phase 3".
 _NUM_TOKEN = re.compile(
+    # Generic token for trial or project phases ("Phase 3", "Phase 4-5").
     r"(?:phase\s+\d+(?:[–-]\d+)?)"          # Phase 3, Phase 4-5
     r"|(?:\d{1,3}(?:,\d{3})+(?:\.\d+)?)"    # 1,234.5
     r"|(?:\d+\.\d+)"                        # 3.14

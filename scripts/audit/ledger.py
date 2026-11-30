@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Claim ledger + submission gate  --  Component 1 of the /claim-audit system.
+Claim ledger + submission gate  --  part of the /claim-audit system.
 
 THE artifact of an audit is an append-only event log, not a report. A report is
 terminal: a finding in one cannot constrain the verdict of the next, and nobody

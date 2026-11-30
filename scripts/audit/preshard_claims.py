@@ -18,7 +18,8 @@ Deterministic (no model). Safe to re-run; overwrites the shard dir.
 import argparse, json, re, shutil
 from pathlib import Path
 
-# Tier name -> shard size, model alias (None = the caller's default) and effort.
+# Tier name -> shard size, model alias and effort. "haiku" corresponds to
+# ALIASES.triage in .claude/lib/model-policy.mjs; None means the caller's model.
 TIER = {
     "stat":     {"size": 25, "model": None,    "effort": "high"},
     "figure":   {"size": 8,  "model": None,    "effort": "high"},
@@ -61,9 +62,9 @@ def main():
     args = ap.parse_args()
     run_dir = Path(args.run_dir)
 
-    claims = [json.loads(l) for l in (run_dir / "claims_for_agents.jsonl").read_text().splitlines() if l.strip()]
+    claims = [json.loads(l) for l in (run_dir / "claims_for_agents.jsonl").read_text(encoding="utf-8").splitlines() if l.strip()]
     sents_path = run_dir / "sentences_for_model.jsonl"
-    sentences = [json.loads(l) for l in sents_path.read_text().splitlines() if l.strip()] if sents_path.exists() else []
+    sentences = [json.loads(l) for l in sents_path.read_text(encoding="utf-8").splitlines() if l.strip()] if sents_path.exists() else []
 
     out = run_dir / "agent_shards"
     if out.exists():
@@ -90,7 +91,7 @@ def main():
             for part in chunk(gcs, TIER[tier]["size"]):
                 n += 1
                 fn = f"verify_{n:03d}_{tier}.jsonl"
-                (out / fn).write_text("".join(json.dumps(c, ensure_ascii=False) + "\n" for c in part))
+                (out / fn).write_text("".join(json.dumps(c, ensure_ascii=False) + "\n" for c in part), encoding="utf-8")
                 verify_shards.append({
                     "tier": tier, "key": key,
                     "model": TIER[tier]["model"], "effort": TIER[tier]["effort"],
@@ -101,7 +102,7 @@ def main():
     method_shards = []
     for i, part in enumerate(chunk(sentences, METHOD_CHUNK), 1):
         fn = f"method_{i:03d}.jsonl"
-        (out / fn).write_text("".join(json.dumps(s, ensure_ascii=False) + "\n" for s in part))
+        (out / fn).write_text("".join(json.dumps(s, ensure_ascii=False) + "\n" for s in part), encoding="utf-8")
         method_shards.append({"file": str(out / fn), "count": len(part),
                               "indices": [s.get("index") for s in part]})
 
@@ -110,7 +111,7 @@ def main():
         "methodShards": method_shards,
         "totals": {"claims": len(claims), "sentences": len(sentences)},
     }
-    (out / "index.json").write_text(json.dumps(index, ensure_ascii=False, indent=2))
+    (out / "index.json").write_text(json.dumps(index, ensure_ascii=False, indent=2), encoding="utf-8")
 
     tier_counts = {t: sum(1 for s in verify_shards if s["tier"] == t) for t in TIER}
     claim_counts = {t: sum(len(s["claim_ids"]) for s in verify_shards if s["tier"] == t) for t in TIER}

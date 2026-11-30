@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Freeze / extract  --  Component 3, Phase 0 of the /claim-audit system.
+Freeze / extract  --  the freeze step of the /claim-audit system.
 
 Hashes the manuscript AS SUBMITTED and extracts its text/tables/captions/
 references from the raw WordprocessingML, NOT from python-docx's para.text.
@@ -36,8 +36,9 @@ Usage:
         --docx papers/example-paper/drafts/manuscript.docx
     python3 scripts/audit/freeze_docx.py --docx path/to/file.docx --out path/to/frz
 
-Without --docx, the manuscript is taken from the paper's own drafts/ folder
-(see resolve_submitted_docx). No cloud-folder layout is assumed.
+Without --docx, the manuscript is resolved from the paper's drafts/ folder and
+its optional external sync folder (config.json `onedrive_path`); see
+resolve_submitted_docx. The resolved path is printed to stderr.
 """
 
 from __future__ import annotations
@@ -65,21 +66,57 @@ W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 # WordML parsing (accepted-text aware)
 # --------------------------------------------------------------------------- #
 
+# Markup Compatibility: a text box or shape is stored twice, once under
+# mc:Choice (modern) and once under mc:Fallback (legacy VML). Read the Choice
+# and never the Fallback, or its text is extracted twice.
+MC_FALLBACK = "{http://schemas.openxmlformats.org/markup-compatibility/2006}Fallback"
+
+
+def _shallow(elem: ET.Element, tag: str, stop: tuple = ()):
+    """Yield descendants with `tag` in document order, without descending into
+    a match, into mc:Fallback, or into any element whose tag is in `stop`.
+    Wrappers such as content controls (w:sdt / w:sdtContent), w:customXml and
+    w:smartTag are walked through, so their paragraphs, rows and cells count."""
+    for child in elem:
+        if child.tag == tag:
+            yield child
+        elif child.tag == MC_FALLBACK or child.tag in stop:
+            continue
+        else:
+            yield from _shallow(child, tag, stop)
+
+
 def _para_text_accepted(p: ET.Element) -> str:
     """
     Text of one paragraph with tracked changes RESOLVED to 'accepted':
     keep <w:t> (unchanged + inserted runs), drop <w:delText> (deletions).
-    ElementTree gives us every descendant, so runs nested in <w:ins>/<w:del>
-    are handled by which text element they carry.
+    Runs nested in <w:ins>/<w:del> are handled by which text element they
+    carry. Text-box paragraphs anchored in this paragraph are included inline
+    (space-separated); mc:Fallback copies and nested tables (extracted as
+    tables in their own right) are skipped.
     """
-    parts = []
-    for node in p.iter():
-        if node.tag == f"{W}t" and node.text:
-            parts.append(node.text)
-        elif node.tag == f"{W}tab":
-            parts.append("\t")
-        elif node.tag in (f"{W}br", f"{W}cr"):
-            parts.append(" ")
+    parts: list[str] = []
+
+    def walk(node: ET.Element) -> None:
+        for child in node:
+            tag = child.tag
+            if tag == MC_FALLBACK or tag == f"{W}tbl":
+                continue
+            if tag == f"{W}t":
+                if child.text:
+                    parts.append(child.text)
+            elif tag == f"{W}tab":
+                parts.append("\t")
+            elif tag in (f"{W}br", f"{W}cr"):
+                parts.append(" ")
+            elif tag == f"{W}p":          # a text-box paragraph inside this one
+                parts.append(" ")
+                walk(child)
+                parts.append(" ")
+            else:
+                walk(child)
+
+    walk(p)
     return "".join(parts)
 
 
@@ -92,13 +129,12 @@ def _para_style(p: ET.Element) -> str:
 
 
 def _iter_body_paragraphs(root: ET.Element):
+    """Every body paragraph outside a table, in document order, including those
+    inside content controls. Table paragraphs go to extract_tables instead."""
     body = root.find(f"{W}body")
     if body is None:
         return
-    # Direct-child paragraphs only (table paragraphs handled separately).
-    for child in body:
-        if child.tag == f"{W}p":
-            yield child
+    yield from _shallow(body, f"{W}p", stop=(f"{W}tbl",))
 
 
 def extract_text_accepted(root: ET.Element) -> str:
@@ -106,18 +142,30 @@ def extract_text_accepted(root: ET.Element) -> str:
     return "\n".join(lines)
 
 
+def _iter_tables(elem: ET.Element):
+    """Every table in document order (pre-order, so an outer table precedes the
+    tables nested in it), skipping mc:Fallback copies."""
+    for child in elem:
+        if child.tag == MC_FALLBACK:
+            continue
+        if child.tag == f"{W}tbl":
+            yield child
+        yield from _iter_tables(child)
+
+
 def extract_tables(root: ET.Element) -> list[dict]:
     tables = []
     body = root.find(f"{W}body")
     if body is None:
         return tables
-    for t_idx, tbl in enumerate(body.iter(f"{W}tbl")):
+    stop = (f"{W}tbl",)   # a nested table's rows/cells/text belong to it alone
+    for t_idx, tbl in enumerate(_iter_tables(body)):
         rows = []
-        for r_idx, tr in enumerate(tbl.findall(f"{W}tr")):
+        for r_idx, tr in enumerate(_shallow(tbl, f"{W}tr", stop)):
             cells = []
-            for c_idx, tc in enumerate(tr.findall(f"{W}tc")):
+            for c_idx, tc in enumerate(_shallow(tr, f"{W}tc", stop)):
                 text = " ".join(
-                    _para_text_accepted(p) for p in tc.findall(f"{W}p")
+                    _para_text_accepted(p) for p in _shallow(tc, f"{W}p", stop)
                 ).strip()
                 cells.append({
                     "row": r_idx, "col": c_idx, "text": text,
@@ -292,32 +340,61 @@ def freeze(docx_path: Path, out_dir: Path, repo_root: Optional[Path] = None,
 # Path resolution
 # --------------------------------------------------------------------------- #
 
-def resolve_submitted_docx(paper_id: str, repo_root: Optional[Path]) -> Path:
-    """Resolve a paper's submitted .docx from its own drafts/ folder. Read-only.
-
-    If the paper's config.json names a `current_draft`, that file under
-    papers/{paper_id}/drafts/ is used. Otherwise drafts/ must hold exactly one
-    .docx; with none or several, this refuses to guess (freezing the wrong file
-    would audit the wrong manuscript) and asks for an explicit --docx.
-    """
-    root = repo_root or Path(__file__).resolve().parents[2]
+def _candidate_folders(paper_id: str, root: Path) -> tuple[list[Path], dict]:
+    """papers/{id}/drafts/, then the paper's optional external sync folder
+    (config.json `onedrive_path`, used only when it is a non-empty string)."""
     paper_dir = root / "papers" / paper_id
-    drafts = paper_dir / "drafts"
     cfg_path = paper_dir / "config.json"
     cfg = json.loads(cfg_path.read_text(encoding="utf-8")) if cfg_path.exists() else {}
+    folders = [paper_dir / "drafts"]
+    ext = cfg.get("onedrive_path")
+    if isinstance(ext, str) and ext.strip():
+        ext_dir = Path(ext).expanduser()
+        if not ext_dir.is_absolute():
+            ext_dir = root / ext_dir
+        if ext_dir.resolve() != folders[0].resolve():
+            folders.append(ext_dir)
+    return folders, cfg
+
+
+def resolve_submitted_docx(paper_id: str, repo_root: Optional[Path]) -> Path:
+    """Resolve a paper's submitted .docx when no --docx is given. Read-only.
+
+    Candidate folders: papers/{paper_id}/drafts/, then the external sync
+    folder named by config.json `onedrive_path` when that is a non-empty string.
+
+    * `current_draft` set: the file of that name must exist in exactly one
+      candidate folder; if it exists in both, the two copies must be
+      byte-identical (same SHA256), otherwise this raises naming both paths.
+    * `current_draft` not set: exactly one .docx across the candidate folders
+      (Word's `~$` lock files ignored) is used; none or several raises.
+
+    It never chooses by modification time: freezing the wrong file would audit
+    the wrong manuscript, so an ambiguous case asks for an explicit --docx.
+    """
+    root = repo_root or Path(__file__).resolve().parents[2]
+    folders, cfg = _candidate_folders(paper_id, root)
+    searched = ", ".join(str(f) for f in folders)
     draft = cfg.get("current_draft")
     if draft:
-        return drafts / draft
-    found = sorted(p for p in drafts.glob("*.docx")
-                   if not p.name.startswith("~$")) if drafts.is_dir() else []
+        hits = [f / draft for f in folders if (f / draft).is_file()]
+        if not hits:
+            raise FileNotFoundError(
+                f"current_draft {draft!r} not found in: {searched}; pass --docx PATH")
+        if len(hits) > 1 and len({L.sha256_file(h) for h in hits}) > 1:
+            raise FileNotFoundError(
+                f"current_draft {draft!r} differs between {hits[0]} and {hits[1]} "
+                f"(different SHA256); pass --docx PATH")
+        return hits[0]
+    found = [p for f in folders if f.is_dir()
+             for p in sorted(f.glob("*.docx")) if not p.name.startswith("~$")]
     if len(found) == 1:
         return found[0]
     if not found:
-        raise FileNotFoundError(
-            f"no .docx in {drafts}; pass --docx PATH")
+        raise FileNotFoundError(f"no .docx in: {searched}; pass --docx PATH")
     raise FileNotFoundError(
-        f"{len(found)} .docx files in {drafts} and no current_draft in "
-        f"{paper_id}/config.json; pass --docx PATH")
+        f"{len(found)} .docx files and no current_draft in {paper_id}/config.json: "
+        + ", ".join(str(p) for p in found) + "; pass --docx PATH")
 
 
 def main(argv: Optional[list[str]] = None) -> int:
@@ -336,6 +413,7 @@ def main(argv: Optional[list[str]] = None) -> int:
         docx_path = args.docx
     elif args.paper:
         docx_path = resolve_submitted_docx(args.paper, rr)
+        print(f"resolved manuscript: {docx_path}", file=sys.stderr)
     else:
         ap.error("give --docx or --paper")
 

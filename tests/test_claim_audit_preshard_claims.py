@@ -118,3 +118,27 @@ def test_malformed_claims_line_fails(tmp_path):
     assert r.returncode != 0
     assert "JSONDecodeError" in r.stderr
     assert not (run / "agent_shards").exists()
+
+
+def test_non_ascii_claims_under_a_c_locale(tmp_path):
+    """Files are read and written as UTF-8 whatever the locale (the source used
+    the locale default and crashed on non-ASCII text under a C locale)."""
+    import os
+    run = tmp_path / "run"
+    run.mkdir()
+    claims = [_claim(1, value="0.37", context="Kölner Stichprobe: ratio 0.37 — n≈312"),
+              _claim(2, "REFERENCE", "Müller, J. (2020) Über Daten", "Müller")]
+    _write_jsonl(run / "claims_for_agents.jsonl", claims)
+    (run / "sentences_for_model.jsonl").write_text(
+        json.dumps({"index": 0, "sentence": "Wir haben 312 Personen befragt — ±5%."},
+                   ensure_ascii=False) + "\n", encoding="utf-8")
+    env = {**os.environ, "LC_ALL": "C", "LANG": "C",
+           "PYTHONCOERCECLOCALE": "0", "PYTHONUTF8": "0"}
+    env.pop("PYTHONIOENCODING", None)
+    r = subprocess.run([sys.executable, str(PRESHARD), "--run-dir", str(run)],
+                       capture_output=True, text=True, timeout=30, env=env)
+    assert r.returncode == 0, r.stderr
+    shard = run / "agent_shards" / "verify_001_stat.jsonl"
+    assert "Kölner" in shard.read_text(encoding="utf-8")
+    index = json.loads((run / "agent_shards" / "index.json").read_text(encoding="utf-8"))
+    assert index["totals"] == {"claims": 2, "sentences": 1}
