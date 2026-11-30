@@ -28,5 +28,12 @@ def test_pack_contents():
         "bin/create-wren.mjs",
         ".claude/settings.json",
         "papers/example-paper/STATUS.md",
+        "scripts/audit/ledger.py",
+        "scripts/audit/freeze_docx.py",
+        "scripts/audit/extract_claims.py",
+        "scripts/audit/verify_mechanical.py",
+        "scripts/audit/preshard_claims.py",
+        "scripts/audit/scan_docgen_literals.py",
+        "scripts/audit/absence_probe.sh",
     ):
         assert required in paths, f"missing from tarball: {required}"

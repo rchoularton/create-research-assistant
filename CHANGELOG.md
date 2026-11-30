@@ -3,6 +3,11 @@
 All notable changes to Wren (`create-wren`) are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/); versions are integer-ish semver.
 
+## [Unreleased]
+
+### Added
+- Claim-audit tooling in `scripts/audit/` (#8): an append-only claim ledger with a model-free submission gate (`ledger.py`), manuscript freeze and extraction (`freeze_docx.py`), mechanical claim extraction (`extract_claims.py`), deterministic pre-verification (`verify_mechanical.py`), residual sharding (`preshard_claims.py`), a doc-gen literal scanner (`scan_docgen_literals.py`) and an absence probe (`absence_probe.sh`). The `/claim-audit` skill that drives them follows in a later release.
+
 ## [0.12.1] - 2026-11-23
 
 Documentation fixes only: no change to skills, agents, hooks, rules or scripts. Published so the
