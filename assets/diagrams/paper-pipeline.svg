@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 400" width="1200" height="400" role="img">
 <title>Wren 14-phase paper pipeline</title>
-<desc>A 14-phase pipeline. Analysis: 1 Scope, 2 Data, 3 Explore, 4 Methods, 5 Build, 6 QC (/qc-team). Phase 7 Freeze (/gold-standard) is a gate: no writing until the analysis is frozen. Writing: 8 Draft (/draft), 9 Figures (/figure), 10 Review, 11 QC draft, 12 Submit (/cover-letter), 13 Revise (/revision-response), 14 Publish.</desc>
+<desc>A 14-phase pipeline. Analysis: 1 Scope, 2 Data, 3 Explore, 4 Methods, 5 Build, 6 QC (/qc-team). Phase 7 Freeze (/gold-standard) is a gate: no writing until the analysis is frozen. Writing: 8 Draft (/draft), 9 Figures (/figure), 10 Review, 11 QC draft (/claim-audit), 12 Submit (/cover-letter), 13 Revise (/revision-response), 14 Publish.</desc>
 <rect x="0.5" y="0.5" width="1199" height="399" rx="12" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
 <rect x="181" y="20" width="838" height="130" rx="12" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
 <text x="1001" y="48" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#3f51b5">Analysis</text>
@@ -38,7 +38,8 @@
 <rect x="336" y="298" width="120" height="60" rx="8" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
 <text x="396" y="333" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#1f2328">10 · Review</text>
 <rect x="486" y="298" width="137" height="60" rx="8" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
-<text x="554.5" y="333" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#1f2328">11 · QC draft</text>
+<text x="554.5" y="323" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#1f2328">11 · QC draft</text>
+<text x="554.5" y="343" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" fill="#57606a">/claim-audit</text>
 <rect x="653" y="298" width="133" height="60" rx="8" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
 <text x="719.5" y="323" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#1f2328">12 · Submit</text>
 <text x="719.5" y="343" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" fill="#57606a">/cover-letter</text>

@@ -35,5 +35,8 @@ def test_pack_contents():
         "scripts/audit/preshard_claims.py",
         "scripts/audit/scan_docgen_literals.py",
         "scripts/audit/absence_probe.sh",
+        "scripts/audit/collect_results.py",
+        ".claude/skills/claim-audit/SKILL.md",
+        ".claude/skills/claim-audit/PROMPTS.md",
     ):
         assert required in paths, f"missing from tarball: {required}"

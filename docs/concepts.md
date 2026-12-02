@@ -84,7 +84,7 @@ flowchart LR
     style P7 fill:#f9a825,stroke:#e65100,stroke-width:3px,color:#000
 ```
 
-Skills covering these phases: `/qc-team` (phases 6 and 11), `/gold-standard` (7), `/draft` (8), `/figure` (9), `/peer-review` (10), then `/cover-letter` and `/revision-response` for submission and the reviewer response. `/methods-audit` audits a paper's analysis scripts before you freeze, and `/literature-scan` supports discovery.
+Skills covering these phases: `/qc-team` (phases 6 and 11), `/claim-audit` (11), `/gold-standard` (7), `/draft` (8), `/figure` (9), `/peer-review` (10), then `/cover-letter` and `/revision-response` for submission and the reviewer response. `/methods-audit` audits a paper's analysis scripts before you freeze, and `/literature-scan` supports discovery.
 
 Each paper lives at `papers/{id}/` with `STATUS.md`, `PLAN.md`, `METHODS_LOG.md`, `NOTES.md`, `config.json`, and `drafts/ figures/ outputs/ reviews/ gold_standard/` subfolders. Duplicate `papers/example-paper/` to start a new one. See [Papers & the build engine](guides/papers.md) for the Markdown⇄Word tooling that sits inside this pipeline.
 

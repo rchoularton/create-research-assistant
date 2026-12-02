@@ -79,6 +79,7 @@ nav:
       - Reading documents cheaply: guides/documents.md
       - Library automation: guides/library-automation.md
       - Scheduled jobs: guides/scheduled-jobs.md
+      - Claim audit: guides/claim-audit.md
   - Configuration: configuration.md
   - Contributing: contributing.md
   - Maintaining: maintaining.md

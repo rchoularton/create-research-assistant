@@ -28,9 +28,9 @@ Every paper runs through a **14-phase pipeline** with one hard gate: **no prose 
 
 ## Your research toolkit
 
-Twenty-one skills — each a slash-command you type in Claude Code — grouped by the job they do. Full one-line descriptions are in [Skills](#skills) below.
+Twenty-two skills — each a slash-command you type in Claude Code — grouped by the job they do. Full one-line descriptions are in [Skills](#skills) below.
 
-![Wren's 21 skills in four groups: Orient, Discover, Write and submit, and Rigor and memory.](assets/diagrams/skills.svg)
+![Wren's 22 skills in four groups: Orient, Discover, Write and submit, and Rigor and memory.](assets/diagrams/skills.svg)
 
 ---
 
@@ -73,16 +73,16 @@ Then open the folder in Claude Code and run `/setup wren` — a guided tour that
 
 ## Skills
 
-Type these in Claude Code once the project is open. All 21 ship in the box:
+Type these in Claude Code once the project is open. All 22 ship in the box:
 
 | | |
 |---|---|
 | **Orient & manage** | `/research` (workspace entry point) · `/paper` (portfolio: status, resume, start a paper) · `/setup wren` (guided onboarding) · `/setup` (reconfigure) |
 | **Write & submit** | `/draft` (analysis → prose) · `/cover-letter` · `/revision-response` · `/ref-check` (validate citations) · `/peer-review` · `/figure` (figure design → critique loop) |
 | **Discover** | `/literature-scan` (recent work, scooping risk, citation gaps) · `/lit-digest` (weekly cross-paper sweep → digest) · `/zotero-audit` (library hygiene) · `/pdf-fill` (attach open-access PDFs) · `/librarian-team` (weekly library audit + discovery, approval queue) |
-| **Rigor & memory** | `/gold-standard` (Phase-7 freeze) · `/qc-team` (3-agent adversarial QC) · `/rigor-check` (mid-task self-audit) · `/methods-audit` (script QC) · `/research-memory` (query/log corpus memory) · `/recall` (search session logs) · `/retro` (capture a learning) |
+| **Rigor & memory** | `/gold-standard` (Phase-7 freeze) · `/qc-team` (3-agent adversarial QC) · `/claim-audit` (pre-submission claim audit) · `/rigor-check` (mid-task self-audit) · `/methods-audit` (script QC) · `/research-memory` (query/log corpus memory) · `/recall` (search session logs) · `/retro` (capture a learning) |
 
-Some skills — like `/qc-team`, `/figure`, `/peer-review` and `/librarian-team` — spin up background sub-agents to run adversarial review, figure critique and library audit loops. What's next is on the [roadmap](https://rchoularton.github.io/wren/roadmap/).
+Some skills — like `/qc-team`, `/claim-audit`, `/figure`, `/peer-review` and `/librarian-team` — spin up background sub-agents to run adversarial review, claim verification, figure critique and library audit loops. What's next is on the [roadmap](https://rchoularton.github.io/wren/roadmap/).
 
 ---
 
@@ -104,7 +104,7 @@ See [`research-config.example.yml`](research-config.example.yml) for every field
 - **Review suites and enforced rigor** (as of 0.9): `/peer-review` runs three referee agents plus a handling editor; a hook blocks an editor or QC-team verdict when an earlier-stage report is missing; the reviewer agents run with the edit tools disabled.
 - **Session memory** (as of 0.11, opt-in): a Stop hook captures each exchange as short summary bullets, and `/recall` searches them. See the [session memory guide](https://rchoularton.github.io/wren/guides/session-memory/).
 - **Library automation** (as of 0.12, opt-in, needs the Zotero provider): `/pdf-fill` attaches open-access PDFs, and `/librarian-team` proposes metadata fixes, new papers and duplicate merges into an approval queue you review; an optional weekly scheduled run only proposes. The tests use fakes and none of it has been run against a live library, so start with a dry run on one paper. See the [library automation guide](https://rchoularton.github.io/wren/guides/library-automation/).
-- **Planned** (see the [roadmap](https://rchoularton.github.io/wren/roadmap/)): `/claim-audit`, `/code-capsule`, journal-submission-prep and reference-manager agents, parallel sessions, a second-brain memory lens, and multi-author collaboration.
+- **Planned** (see the [roadmap](https://rchoularton.github.io/wren/roadmap/)): `/code-capsule`, journal-submission-prep and reference-manager agents, parallel sessions, a second-brain memory lens, and multi-author collaboration.
 
 Full guides on the [documentation site](https://rchoularton.github.io/wren/).
 

@@ -266,11 +266,11 @@ def main(argv: Optional[list[str]] = None) -> int:
     claims_path = args.freeze / "claims.jsonl"
     with claims_path.open("w", encoding="utf-8") as fh:
         for c in claims:
-            fh.write(json.dumps(c, ensure_ascii=False) + "\n")
+            fh.write(json.dumps(c, ensure_ascii=True) + "\n")
     model_path = args.freeze / "sentences_for_model.jsonl"
     with model_path.open("w", encoding="utf-8") as fh:
         for m in model_items:
-            fh.write(json.dumps(m, ensure_ascii=False) + "\n")
+            fh.write(json.dumps(m, ensure_ascii=True) + "\n")
 
     by_type: dict[str, int] = {}
     for c in claims:
