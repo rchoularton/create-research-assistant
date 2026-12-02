@@ -202,7 +202,7 @@ def resolve_xref(claim: dict, xref: dict) -> tuple[bool, str]:
 # --------------------------------------------------------------------------- #
 
 def run(run_dir: Path) -> dict:
-    claims = [json.loads(l) for l in (run_dir / "claims.jsonl").read_text(encoding="utf-8").splitlines() if l.strip()]
+    claims = [json.loads(l) for l in (run_dir / "claims.jsonl").read_text(encoding="utf-8").split("\n") if l.strip()]
     source = load_source_numbers(run_dir)
     xref = load_xref_index(run_dir)
 
@@ -233,10 +233,10 @@ def run(run_dir: Path) -> dict:
             counts["residual"] += 1
 
     (run_dir / "mechanical_verifications.jsonl").write_text(
-        "".join(json.dumps(v, ensure_ascii=False) + "\n" for v in verifications),
+        "".join(json.dumps(v, ensure_ascii=True) + "\n" for v in verifications),
         encoding="utf-8")
     (run_dir / "claims_for_agents.jsonl").write_text(
-        "".join(json.dumps(c, ensure_ascii=False) + "\n" for c in residual),
+        "".join(json.dumps(c, ensure_ascii=True) + "\n" for c in residual),
         encoding="utf-8")
 
     return {"total": len(claims), "source_numbers": len(source), **counts,

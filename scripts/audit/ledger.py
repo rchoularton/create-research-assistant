@@ -165,7 +165,7 @@ def append_event(paper_id: str, event: dict, repo_root: Optional[Path] = None) -
     p = ledger_path(paper_id, repo_root)
     p.parent.mkdir(parents=True, exist_ok=True)
     with p.open("a", encoding="utf-8") as fh:
-        fh.write(json.dumps(event, ensure_ascii=False) + "\n")
+        fh.write(json.dumps(event, ensure_ascii=True) + "\n")
     return event
 
 
@@ -174,7 +174,7 @@ def read_events(paper_id: str, repo_root: Optional[Path] = None) -> list[dict]:
     if not p.exists():
         return []
     out = []
-    for line in p.read_text(encoding="utf-8").splitlines():
+    for line in p.read_text(encoding="utf-8").split("\n"):
         line = line.strip()
         if line:
             out.append(json.loads(line))
@@ -407,18 +407,49 @@ _VERDICT_PATH = {
 }
 
 
-def apply_finding(paper_id: str, anchor: str, summary: str, verdict: str,
-                  run_id: str = "", detail: str = "",
-                  repo_root: Optional[Path] = None) -> str:
-    """Raise a finding and drive it to the state its panel verdict implies."""
+def apply_finding_checked(paper_id: str, anchor: str, summary: str, verdict: str,
+                          run_id: str = "", detail: str = "",
+                          repo_root: Optional[Path] = None) -> tuple[str, Optional[str], str]:
+    """Apply a panel verdict to the finding it names, respecting the finding's
+    existing state. Returns (finding_id, unchanged_state, note).
+
+    unchanged_state is None when events were appended, else the existing state
+    the finding was left in (no event is appended). By existing state:
+      none                     apply
+      REFUTED                  a new REFUTED leaves it; UPHELD/UNRESOLVED apply
+      CLOSED_VERIFIED/CANCELLED  a new REFUTED leaves it; UPHELD/UNRESOLVED apply
+                               (the defect was detected again; note says so)
+      ACCEPTED_RISK            always left (the author accepted this defect)
+      any open state           always left
+    """
     verdict = verdict.upper()
     if verdict not in _VERDICT_PATH:
         raise LedgerError(f"unknown verdict {verdict!r}")
+    fid = f"F-{anchor}-{_sha1(summary)[:6]}"
+    existing = load_state(paper_id, repo_root).findings.get(fid)
+    note = ""
+    if existing is not None:
+        state = existing.state
+        if state in ("REFUTED", "CLOSED_VERIFIED", "CANCELLED"):
+            if verdict == "REFUTED":
+                return fid, state, note
+            if state != "REFUTED":
+                note = f"was {state.lower().replace('_', ' ')} before"
+        else:   # ACCEPTED_RISK and every open state
+            return fid, state, note
     fid = raise_finding(paper_id, anchor, summary, run_id, detail, repo_root)
     for state in _VERDICT_PATH[verdict]:
         transition_finding(paper_id, fid, state,
                            note=f"workflow verdict {verdict}", repo_root=repo_root)
-    return fid
+    return fid, None, note
+
+
+def apply_finding(paper_id: str, anchor: str, summary: str, verdict: str,
+                  run_id: str = "", detail: str = "",
+                  repo_root: Optional[Path] = None) -> str:
+    """Apply a panel verdict (see apply_finding_checked) and return the finding id."""
+    return apply_finding_checked(paper_id, anchor, summary, verdict, run_id,
+                                 detail, repo_root)[0]
 
 
 # --------------------------------------------------------------------------- #
@@ -634,7 +665,7 @@ def main(argv: Optional[list[str]] = None) -> int:
 
     if args.cmd == "load-claims":
         n = 0
-        for line in args.file.read_text(encoding="utf-8").splitlines():
+        for line in args.file.read_text(encoding="utf-8").split("\n"):
             line = line.strip()
             if not line:
                 continue
@@ -663,7 +694,7 @@ def main(argv: Optional[list[str]] = None) -> int:
 
     if args.cmd == "apply-verifications":
         n = 0
-        for line in args.file.read_text(encoding="utf-8").splitlines():
+        for line in args.file.read_text(encoding="utf-8").split("\n"):
             line = line.strip()
             if not line:
                 continue
@@ -679,7 +710,8 @@ def main(argv: Optional[list[str]] = None) -> int:
 
     if args.cmd == "apply-findings":
         n = {"UPHELD": 0, "REFUTED": 0, "UNRESOLVED": 0}
-        for line in args.file.read_text(encoding="utf-8").splitlines():
+        unchanged = 0
+        for line in args.file.read_text(encoding="utf-8").split("\n"):
             line = line.strip()
             if not line:
                 continue
@@ -688,12 +720,18 @@ def main(argv: Optional[list[str]] = None) -> int:
             if verdict not in _VERDICT_PATH:
                 print(f"  skip: unknown verdict {verdict!r}", file=sys.stderr)
                 continue
-            apply_finding(pid, rec["anchor_id"], rec.get("summary", ""),
-                          verdict, run_id=args.run, detail=rec.get("detail", ""),
-                          repo_root=rr)
+            fid, left, note = apply_finding_checked(
+                pid, rec["anchor_id"], rec.get("summary", ""), verdict,
+                run_id=args.run, detail=rec.get("detail", ""), repo_root=rr)
+            if left is not None:
+                unchanged += 1
+                print(f"  unchanged {fid} [{left}] this run: {verdict}")
+                continue
+            if note:
+                print(f"  {fid}: detected again, {note} (this run: {verdict})")
             n[verdict] += 1
         print(f"applied findings — upheld {n['UPHELD']}, refuted {n['REFUTED']}, "
-              f"unresolved {n['UNRESOLVED']}")
+              f"unresolved {n['UNRESOLVED']}, left unchanged {unchanged}")
         return 0
 
     if args.cmd == "raise":

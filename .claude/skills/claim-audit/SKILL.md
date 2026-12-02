@@ -20,7 +20,7 @@ source. The audit's own stages are called **steps** below, not phases. Guide:
 
 ```
 /claim-audit my-paper             # full audit
-/claim-audit my-paper --gate      # run only the submission gate (Step 14)
+/claim-audit my-paper --gate      # run only the submission gate (Step 15)
 /claim-audit my-paper --no-reexec # skip the pipeline re-execution (Step 5)
 ```
 
@@ -71,7 +71,7 @@ by section). All state lives under `papers/{id}/audit/`.
 
 ### Step 0 — Arguments
 
-With `--gate`, go to Step 14 and stop. Otherwise read `papers/{id}/config.json` and
+With `--gate`, go to Step 15 and stop. Otherwise read `papers/{id}/config.json` and
 `research-config.yml` (`references.provider`, `references.bibtex_path`).
 
 ### Step 1 — Confirm the manuscript
@@ -82,20 +82,11 @@ file is the submitted manuscript.** That is the only question in this message. D
 modification time. From here on always pass that path explicitly with `--docx`. It is read,
 never modified.
 
-### Step 2 — Start (or resume) the run and freeze
+### Step 2 — Start the run, carry forward, and freeze
 
-First look for an incomplete run: list `papers/{id}/audit/runs/` and run
-`python3 scripts/audit/ledger.py status {id}`. A run is incomplete when its folder has no
-`RESIDUAL_RISK.md`. **The ledger counts claims from every run and the gate reads the latest run
-only**, so an abandoned run keeps `EXTRACTED` claims that block the gate, and starting a new run
-makes the earlier passing audit stop counting (re-loading a claim resets it to `EXTRACTED`). So
-if the latest run is incomplete, tell the user and ask whether to **resume** it or start a new
-one. To resume, use that run's id and continue at the first step whose output is missing from
-its folder (`FREEZE.json` Step 2, `claims.jsonl` Step 4, `agent_shards/index.json` Step 6,
-`verifications.jsonl` Step 8, `findings.jsonl` Step 9, `RESIDUAL_RISK.md` Step 12). Do not repeat
-`load-claims` or any `apply-*` command whose effect `status` already shows.
-
-To start a new run:
+A run is never resumed. An interrupted, declined or failed run is not continued: a later
+`/claim-audit` starts a new run, and Step 11 clears what the abandoned run left behind. Say this
+to the user if a previous run is incomplete (its folder has no `RESIDUAL_RISK.md`).
 
 ```bash
 python3 scripts/audit/ledger.py start-run {id}
@@ -104,12 +95,19 @@ python3 scripts/audit/ledger.py start-run {id}
 The output is the run id. Stop if it is empty. Then, writing the literal run id:
 
 ```bash
+python3 scripts/audit/ledger.py reconcile {id} --run <run>
 python3 scripts/audit/freeze_docx.py --paper {id} --run <run> --docx "<confirmed path>"
 ```
 
-It writes `FREEZE.json` (the SHA256 the gate demands), `text_accepted.txt` (tracked changes
-resolved to accepted), `tables.json`, `captions.json`, `references.json` (with citation field
-codes and item keys) and `media/`.
+`reconcile` runs here, right after `start-run`, before any claim is loaded. At this point it only
+writes `<run_dir>/carryforward.jsonl`, a list of every open finding from earlier runs. It does
+not check anchors (the ledger knows only the anchors of claims, not of prose sentences, so it
+would wrongly orphan a finding on a sentence with no number or citation) and it re-checks
+nothing. Step 12 does the anchor check and the comparison, using claims and sentences.
+
+`freeze_docx.py` writes `FREEZE.json` (the SHA256 the gate demands), `text_accepted.txt` (tracked
+changes resolved to accepted), `tables.json`, `captions.json`, `references.json` (with citation
+field codes and item keys) and `media/`.
 
 ### Step 3 — Look at every figure
 
@@ -119,41 +117,34 @@ This is not delegated, and no figure is checked from its script alone: the submi
 differ from what the current code draws. The figure verifiers read your notes as a second
 opinion and look at the images themselves.
 
-### Step 4 — Extract the claims manifest, load it, then reconcile
+### Step 4 — Extract the claims manifest and load it
 
 ```bash
 python3 scripts/audit/extract_claims.py --freeze <run_dir>
 python3 scripts/audit/ledger.py load-claims {id} --run <run> --file <run_dir>/claims.jsonl
-python3 scripts/audit/ledger.py reconcile {id} --run <run>
 ```
 
 Extraction happens before any verification: building the manifest afterwards makes coverage
-unmeasurable. `reconcile` must run **after** `load-claims`, because it orphans an open finding
-only when this run has claims and none at the finding's anchor. It marks those findings
-`ORPHANED`, and writes `<run_dir>/carryforward.jsonl` listing every other open finding from
-earlier runs. It does not re-check anything; Step 11 does. Read its output.
+unmeasurable.
 
 ### Step 5 — Re-execute the pipeline, conditionally
 
-Skip with `--no-reexec`, or when neither the analysis scripts nor the raw inputs have changed
-since the previous run's `FREEZE.json` (compare the git commit). Otherwise:
+Skip with `--no-reexec`. Otherwise **ask the user** whether to re-run the pipeline now; they may
+decline. The report says whether this step ran and why. If it runs:
 
 1. Read `.claude/skills/gold-standard/SKILL.md` and `.claude/rules/gold-standard.md`.
-2. **Ask the user** whether to re-run the pipeline now. If not, skip the step and say so.
-3. Hash the frozen gold-standard outputs before anything runs:
+2. Hash the frozen gold-standard outputs before anything runs:
    `find papers/{id}/gold_standard -type f -exec shasum -a 256 {} + | sort -k2 > <run_dir>/gold_hashes_before.txt`
-4. Re-run **in an isolated copy** of the code and raw inputs, from raw input to outputs, never
+3. Re-run **in an isolated copy** of the code and raw inputs, from raw input to outputs, never
    in place. The frozen gold standard is never edited.
-5. Hash again into `gold_hashes_after.txt` and `diff` the two files. **Any difference stops the
+4. Hash again into `gold_hashes_after.txt` and `diff` the two files. **Any difference stops the
    audit**: report that a frozen file changed.
-6. Classify each regenerated file against its frozen version. Identical: the frozen output is
-   current. Different only in timestamps, embedded metadata or row order: record it in
-   `<run_dir>/reexec_diff.md` and do nothing more. A **substantive** difference means the frozen
-   output is stale relative to the code, and any manuscript claim matching the frozen value
-   inherits that. If it matches a claim, add a lead (below); if it matches no manuscript claim,
-   it is not a manuscript finding: put it in `RESIDUAL_RISK.md` and the report.
-
-The report states whether this step ran and why.
+5. Compare each regenerated file with its frozen counterpart. If they match, nothing more is
+   needed. If they differ only in timestamps, embedded metadata or row order, record that in
+   `<run_dir>/reexec_diff.md` and do nothing more. If a value differs, the manuscript may be
+   quoting a number the current code no longer produces. When the changed value appears in a
+   manuscript claim, add a lead (below). When no manuscript claim carries it, it is not a
+   manuscript finding: put it in `RESIDUAL_RISK.md` and the report.
 
 **Leads.** A lead is a candidate finding from a source other than the verifiers. Append one JSON
 object per line to `<run_dir>/leads.jsonl`: `{"anchor_id": ..., "summary": ..., "evidence": ...,
@@ -192,7 +183,7 @@ Ask each of these as its own message and wait for each answer.
 
 If Step 6 is run again after any agent has written results, the shards are rewritten and the
 old results no longer match them. Before re-sharding, set the old folder aside:
-`mv <run_dir>/agent_results <run_dir>/agent_results_archived_<date>`. Never reuse it.
+`mv <run_dir>/agent_results <run_dir>/agent_results_archived_$(date +%Y%m%d-%H%M%S)` (the time keeps a second archive from colliding with the first). Never reuse it.
 
 ### Step 7 — Show the dispatch plan and ask once
 
@@ -203,9 +194,9 @@ python3 scripts/audit/collect_results.py plan --run-dir <run_dir>
 Show the user its output: shards and claims per tier, the model per tier, the method shards, and
 the result file each agent will write. Say which steps use sub-agents and on which model, and
 **ask once whether to proceed.** Dispatch nothing before the answer. If they decline, stop and
-say what is left behind: a started run with claims loaded and the residual still `EXTRACTED`.
-The gate fails until that run is finished (or a new one is completed), and an earlier passing
-audit no longer counts. Re-invoking `/claim-audit` offers to resume (Step 2).
+say what is left behind: a started run with claims loaded and the residual still `EXTRACTED`. The
+gate fails until a later run is completed **and** Step 11 clears those leftover claims. The run is
+not resumed; a later `/claim-audit` starts a new one.
 
 ### Step 8 — Verify and run the method pass
 
@@ -232,22 +223,28 @@ python3 scripts/audit/collect_results.py candidates --run-dir <run_dir>
 ```
 
 It merges DISPUTED claims, STALE or NOT_IMPLEMENTED method claims and `leads.jsonl` into one
-candidate per anchor and summary. For each line of `candidates.jsonl` dispatch two refuters in
-parallel (`LENS-A`, `LENS-B`; `model: opus`), each given the candidate line itself, writing
-`refute_<key>_A.json` or `refute_<key>_B.json` under `agent_results/`. Both default to refuted.
-Then:
+candidate per anchor and summary, and gives each a key that covers its whole content. For each
+line of `candidates.jsonl` generate a fresh `{NONCE}` and dispatch two refuters in parallel
+(`LENS-A`, `LENS-B`; `model: opus`), each given the candidate line itself inside a data block
+fenced by that nonce, writing `refute_<key>_A.json` or `refute_<key>_B.json` under
+`agent_results/`. Both default to refuted. Then:
 
 ```bash
 python3 scripts/audit/collect_results.py panel --run-dir <run_dir>
 ```
 
 Both refuted is `REFUTED`; both upheld is `UPHELD`; both missing is `UNRESOLVED`; anything else
-needs adjudication. **A lens with no valid result is re-dispatched once**, then `panel` is run
-again. Dispatch one adjudicator (`ADJUDICATE`, `model: opus`) per finding left in
-`adjudication_needed.jsonl`, one at a time, writing `adjudicate_<key>.json`. A tie never becomes
-`UPHELD`, and an adjudicated `UPHELD` is downgraded to `UNRESOLVED` when either lens still has no
-valid result. If `leads.jsonl` or any result changes after `candidates`, re-run `candidates` and
-everything after it.
+needs adjudication. **A lens with no valid result is re-dispatched once**: delete its invalid
+file first, then dispatch, then run `panel` again. Dispatch one adjudicator (`ADJUDICATE`,
+`model: opus`, a fresh nonce) per finding left in `adjudication_needed.jsonl`, one at a time,
+writing `adjudicate_<key>.json`. A tie never becomes `UPHELD`, and an adjudicated `UPHELD` is
+downgraded to `UNRESOLVED` when either lens still has no valid result.
+
+What must be re-run after a change: a change to verify results, method results or `leads.jsonl`
+means re-running `check` (if results changed), then `candidates`, then the refuters and every
+later stage, because the candidate keys change and old refuter files then match nothing
+(`candidates` warns about them). A change to a refuter file only means re-running `panel` and the
+stages after it.
 
 ### Step 10 — Persist to the ledger
 
@@ -266,19 +263,48 @@ which is how the ledger tracks the false-finding rate. `UPHELD` becomes `REPORTE
 gate until decided, applied and closed); `REFUTED` is terminal; `UNRESOLVED` becomes `DEFERRED`
 (also blocks the gate).
 
-### Step 11 — Carried findings
+### Step 11 — Clear what abandoned runs left behind
 
 ```bash
-python3 scripts/audit/collect_results.py carried --paper {id} --run <run>
+python3 scripts/audit/collect_results.py leftover --paper {id} --run <run> --run-dir <run_dir>
 ```
 
-This lists every open finding from earlier runs with the transition this run's results support:
-an `APPLIED` finding whose anchor's claims all verified in this run goes to `CLOSED_VERIFIED`; an
-`APPLIED` finding whose claim is still disputed goes back to `UPHELD`; an `ORPHANED` finding needs
-the author's decision; everything else stays open for the walk. Present each to the user one at
-a time (Step 13); apply a transition with `ledger.py transition` only after they agree.
+It lists ledger claims that are still `EXTRACTED` and are not in this run's `claims.jsonl`: the
+claims of a run that was declined or interrupted, from text that is not the manuscript audited
+now. They would block the gate. Show the list and its count, **ask the user once**, and on yes mark
+each one:
 
-### Step 12 — Residual risk
+```bash
+python3 scripts/audit/ledger.py verify {id} --claim <claim id> --state SUPERSEDED --evidence "not in the manuscript audited in run <run>"
+```
+
+On no, leave them and say the gate will fail on coverage until they are cleared.
+
+### Step 12 — Carried findings
+
+```bash
+python3 scripts/audit/collect_results.py carried --paper {id} --run <run> --run-dir <run_dir>
+```
+
+For every open finding from an earlier run it prints the facts (state, summary, sources, whether
+its anchor is in this run's claims or sentences, the claim states and method rows at the anchor,
+the candidates at the anchor and their verdicts) and exactly one word. Present each finding to
+the author **one at a time** with those facts, say plainly what was and was not re-checked, and
+transition only on their decision:
+
+- `ELIGIBLE_TO_CLOSE`: the fix is recorded, this run re-checked every claim and method sentence
+  at the anchor, and nothing was raised there. The author may choose `CLOSED_VERIFIED`.
+- `REOPEN`: this run upheld a finding at the anchor. Move the carried finding `APPLIED` to
+  `UPHELD`, then `UPHELD` to `REPORTED` (two transitions); it then enters the walk.
+- `ANCHOR_ABSENT`: the text is gone. Move it to `ORPHANED` with `ledger.py transition`, then the
+  author chooses `CANCELLED` or `CLOSED_VERIFIED`. Do not offer `UPHELD`.
+- `KEEP_OPEN`: nothing is proposed. The reason is printed. A finding that came from a scanner or
+  re-execution lead stays open until that step is repeated and the lead compared; this audit did
+  not do that.
+
+The stage never proposes a ledger state and never infers a defect from a disputed claim.
+
+### Step 13 — Residual risk
 
 Write `<run_dir>/RESIDUAL_RISK.md`. The gate requires all four of these, so address each by name:
 1. claims verified by **corroboration** rather than recomputation (`counts.json` and the
@@ -292,7 +318,7 @@ Write `<run_dir>/RESIDUAL_RISK.md`. The gate requires all four of these, so addr
 Add the steps that ran and the steps that did not, with the reason. A claim can stay `DISPUTED`
 after its finding is refuted; give that count too.
 
-### Step 13 — Render, report, and walk the findings
+### Step 14 — Render, report, and walk the findings
 
 ```bash
 python3 scripts/audit/ledger.py render {id}
@@ -318,11 +344,12 @@ python3 scripts/audit/ledger.py transition {id} --finding F-... --to ACCEPTED_RI
 
 This skill never edits the manuscript. Draft the change as before and after text for the author
 to apply (a Word prompt follows the Word rules in `one-at-a-time.md`). `CLOSED_VERIFIED` needs
-the fix applied and re-verified: run `/claim-audit` again on the revised file, then use Step 11.
-A `DEFERRED` finding goes to `UPHELD` then `REPORTED` if the author agrees with it, or to
-`CANCELLED` if not.
+the fix applied and re-verified: run `/claim-audit` again on the revised file, then use Step 12.
+A `DEFERRED` finding is an open question, not a finding the panel upheld. If the author decides
+to act on it, move it `DEFERRED` to `REPORTED` with `--note "author decision on an open question;
+not upheld by the panel"`; otherwise `CANCELLED`. Only the panel sets `UPHELD`.
 
-### Step 14 — The submission gate (`--gate`, or before submitting)
+### Step 15 — The submission gate (`--gate`, or before submitting)
 
 Ask the user for the exact file being submitted, then:
 

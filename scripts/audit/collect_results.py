@@ -52,9 +52,17 @@ can never be picked up.
               Writes findings.jsonl (the format `ledger.py apply-findings` reads,
               including refuted and unresolved findings) and counts.json.
 
-  carried     Read-only. For findings carried in from earlier runs, propose the
-              ledger transition this run's results support. Takes --paper and
-              --run instead of --run-dir.
+  carried     Read-only, run after the ledger ingest. For every open finding from
+              an earlier run it prints the facts (state, summary, sources, whether
+              the anchor is present, the claim states and method rows at the
+              anchor, the candidates at the anchor and their verdicts) and exactly
+              one of ANCHOR_ABSENT, REOPEN, ELIGIBLE_TO_CLOSE or KEEP_OPEN, by
+              fixed rules. It never proposes a ledger state and never infers UPHELD.
+              Takes --paper, --run and --run-dir.
+
+  leftover    Read-only. Lists ledger claims that are still EXTRACTED and are not in
+              this run's claims.jsonl: what an abandoned or declined run leaves
+              behind. Same arguments as carried.
 
 Result file layout under {run_dir}/agent_results/:
   verify shard      same basename as the shard file, e.g. verify_001_stat.jsonl
@@ -62,7 +70,9 @@ Result file layout under {run_dir}/agent_results/:
                     expected_source_match, finding_summary
   method shard      same basename as the shard file, e.g. method_001.jsonl
                     one JSON object per line: index, claim, verdict, evidence,
-                    finding_summary; every sentence index needs a row
+                    finding_summary; every sentence index needs a row, verdict
+                    NO_CLAIM for none (NO_CLAIM never mixes with another verdict on
+                    one index; any other verdict needs evidence)
   refuters          refute_<key>_A.json and refute_<key>_B.json:
                     {"refuted": true|false, "reason": "...", "lens": "A"|"B"}
   adjudicator       adjudicate_<key>.json: {"verdict": "UPHELD|REFUTED|UNRESOLVED",
@@ -82,7 +92,8 @@ Usage:
     python3 scripts/audit/collect_results.py candidates --run-dir RUN_DIR
     python3 scripts/audit/collect_results.py panel      --run-dir RUN_DIR
     python3 scripts/audit/collect_results.py finalize   --run-dir RUN_DIR
-    python3 scripts/audit/collect_results.py carried    --paper ID --run RUN [--repo-root DIR]
+    python3 scripts/audit/collect_results.py carried    --paper ID --run RUN --run-dir RUN_DIR [--repo-root DIR]
+    python3 scripts/audit/collect_results.py leftover   --paper ID --run RUN --run-dir RUN_DIR [--repo-root DIR]
 
 Exit codes: 0 success, 1 validation failure, 2 usage error.
 """
@@ -116,11 +127,6 @@ CANDIDATES_OUT = ("candidates.jsonl",)
 PANEL_OUT = ("panel.json", "adjudication_needed.jsonl")
 FINALIZE_OUT = ("findings.jsonl", "counts.json")
 OUTPUTS_OF_CHECK = CHECK_OUT   # kept for callers that name the check outputs
-
-# Characters that str.splitlines() treats as line breaks but JSON allows raw in a
-# string. ledger.py reads with splitlines(), so none may reach it.
-_SPLITTERS = "\x85  "
-
 
 class Invalid(Exception):
     """A validation failure that should exit 1 with the message."""
@@ -176,26 +182,15 @@ def read_json_object(path: Path):
     return obj, None
 
 
-def clean(obj):
-    """Replace the characters splitlines() would split on, in every string."""
-    if isinstance(obj, str):
-        return "".join(" " if ch in _SPLITTERS else ch for ch in obj)
-    if isinstance(obj, list):
-        return [clean(x) for x in obj]
-    if isinstance(obj, dict):
-        return {clean(k): clean(v) for k, v in obj.items()}
-    return obj
-
-
 def write_jsonl(path: Path, rows: list[dict]) -> None:
     with path.open("w", encoding="utf-8", newline="\n") as fh:
         for r in rows:
-            fh.write(json.dumps(clean(r), ensure_ascii=True) + "\n")
+            fh.write(json.dumps(r, ensure_ascii=True) + "\n")
 
 
 def write_json(path: Path, obj) -> None:
     with path.open("w", encoding="utf-8", newline="\n") as fh:
-        json.dump(clean(obj), fh, ensure_ascii=True, indent=2)
+        json.dump(obj, fh, ensure_ascii=True, indent=2)
         fh.write("\n")
 
 
@@ -372,23 +367,27 @@ def check_verify_shard(run_dir: Path, shard: dict) -> tuple[list[dict], list[dic
     return verified, verifications, problems
 
 
-def check_method_shard(run_dir: Path, shard: dict) -> tuple[list[dict], int, list[str]]:
-    """Return (method claim rows excluding NO_CLAIM, rows incl. NO_CLAIM, problems)."""
+def check_method_shard(run_dir: Path, shard: dict) -> tuple[list[dict], list[str]]:
+    """Return (one row per result, problems). NO_CLAIM rows are kept (verdict
+    NO_CLAIM, empty claim) so later stages can tell a sentence was examined."""
     label = f"method shard {shard_name(shard)}"
     sp = shard_path(run_dir, shard)
     sentences, sprob = read_jsonl(sp)
     if sprob or not sp.exists():
-        return [], 0, [f"{label}: cannot read the shard file {sp}: {sprob or 'missing'}"]
+        return [], [f"{label}: cannot read the shard file {sp}: {sprob or 'missing'}"]
     if any(isinstance(s.get("index"), bool) or not isinstance(s.get("index"), int) for s in sentences):
-        return [], 0, [f"{label}: the shard file has a sentence without an integer index"]
+        return [], [f"{label}: the shard file has a sentence without an integer index"]
     by_index = {s["index"]: s for s in sentences}
+    listed = shard.get("indices")
+    if listed is not None and listed != [s["index"] for s in sentences]:
+        return [], [f"{label}: index.json `indices` do not match the shard file; re-run preshard_claims.py"]
     rp = result_path(run_dir, shard)
     if not rp.exists():
-        return [], 0, [f"{label}: result file missing ({rp}); every sentence index needs a row: "
-                       f"{sorted(by_index)}"]
+        return [], [f"{label}: result file missing ({rp}); every sentence index needs a row: "
+                    f"{sorted(by_index)}"]
     recs, rprob = read_jsonl(rp)
     problems = [f"{label}: {p}" for p in rprob]
-    out, covered, rows = [], set(), 0
+    out, covered, verdicts = [], set(), {}
     for n, r in enumerate(recs, 1):
         idx = r.get("index")
         if isinstance(idx, bool) or not isinstance(idx, int) or idx not in by_index:
@@ -399,28 +398,37 @@ def check_method_shard(run_dir: Path, shard: dict) -> tuple[list[dict], int, lis
             problems.append(f"{label}: result {n} (index {idx}): verdict {verdict!r} is not one of {list(METHOD_VERDICTS)}")
             continue
         covered.add(idx)
-        rows += 1
+        verdicts.setdefault(idx, set()).add(verdict)
+        sent = by_index[idx]
+        anchor = sent.get("anchor_id") or L.anchor_id(sent.get("sentence", ""))
         if verdict == "NO_CLAIM":
+            out.append({"index": idx, "anchor_id": anchor, "claim": "", "verdict": "NO_CLAIM",
+                        "evidence": "", "finding_summary": "", "sentence": sent.get("sentence", ""),
+                        "shard": shard_name(shard)})
             continue
         claim = _str_field(r, "claim")
         if not claim:
             problems.append(f"{label}: result {n} (index {idx}): empty claim")
             continue
+        evidence = _str_field(r, "evidence")
+        if not evidence:
+            problems.append(f"{label}: result {n} (index {idx}): {verdict} with empty or missing evidence")
+            continue
         summary = _str_field(r, "finding_summary")
         if verdict in ("STALE", "NOT_IMPLEMENTED") and not summary:
             problems.append(f"{label}: result {n} (index {idx}): {verdict} with an empty finding_summary")
             continue
-        sent = by_index[idx]
-        anchor = sent.get("anchor_id") or L.anchor_id(sent.get("sentence", ""))
-        evidence = r.get("evidence", "")
         out.append({"index": idx, "anchor_id": anchor, "claim": claim, "verdict": verdict,
-                    "evidence": evidence.strip() if isinstance(evidence, str) else "",
+                    "evidence": evidence,
                     "finding_summary": summary if verdict != "IMPLEMENTED" else "",
                     "sentence": sent.get("sentence", ""), "shard": shard_name(shard)})
+    mixed = sorted(i for i, v in verdicts.items() if "NO_CLAIM" in v and len(v) > 1)
+    if mixed:
+        problems.append(f"{label}: sentence index(es) {mixed} have both a NO_CLAIM row and another verdict")
     missing = sorted(set(by_index) - covered)
     if missing:
         problems.append(f"{label}: no result row for sentence index(es) {missing}")
-    return out, rows, problems
+    return out, problems
 
 
 def cmd_check(run_dir: Path) -> int:
@@ -428,16 +436,14 @@ def cmd_check(run_dir: Path) -> int:
     idx = load_index(run_dir)
     problems: list[str] = []
     verified, verifications, methods = [], [], []
-    n_method_rows = 0
     for shard in idx["verifyShards"]:
         v, vf, p = check_verify_shard(run_dir, shard)
         verified += v
         verifications += vf
         problems += p
     for shard in idx["methodShards"]:
-        m, rows, p = check_method_shard(run_dir, shard)
+        m, p = check_method_shard(run_dir, shard)
         methods += m
-        n_method_rows += rows
         problems += p
 
     # The shards must cover exactly the residual manifest: a claim dropped from
@@ -455,6 +461,20 @@ def cmd_check(run_dir: Path) -> int:
                 f"{sorted(want - set(in_shards))}; in a shard but not in the manifest "
                 f"{sorted(set(in_shards) - want)}; in more than one shard {dup}; "
                 f"re-run preshard_claims.py")
+
+    sfile = run_dir / "sentences_for_model.jsonl"
+    sents, sprob = read_jsonl(sfile) if sfile.exists() else ([], [])
+    problems += [f"{sfile.name}: {p}" for p in sprob]
+    if not sprob:
+        listed = [i for s in idx["methodShards"] for i in (s.get("indices") or [])]
+        want_i = {s.get("index") for s in sents}
+        if not idx["methodShards"] and want_i:
+            problems.append(f"index.json has no method shards but {sfile.name} has sentences "
+                            f"{sorted(i for i in want_i if isinstance(i, int))}; re-run preshard_claims.py")
+        elif idx["methodShards"] and (set(listed) != want_i or len(listed) != len(set(listed))):
+            problems.append(f"method shards do not cover {sfile.name}: not in any shard "
+                            f"{sorted(want_i - set(listed))}; in a shard but not in the file "
+                            f"{sorted(set(listed) - want_i)}; re-run preshard_claims.py")
 
     known = {shard_name(s) for s in idx["verifyShards"]} | {shard_name(s) for s in idx["methodShards"]}
     rd = results_dir(run_dir)
@@ -476,8 +496,9 @@ def cmd_check(run_dir: Path) -> int:
     total = sum(len(s["claim_ids"]) for s in idx["verifyShards"])
     by_state = {s: sum(1 for v in verified if v["state"] == s) for s in VERIFY_STATES}
     n_sent = sum(int(m.get("count", 0) or 0) for m in idx["methodShards"])
+    n_real = sum(1 for m in methods if m["verdict"] != "NO_CLAIM")
     print(f"enumeration check passed: {len(verified)}/{total} claims, one result each, "
-          f"across {len(idx['verifyShards'])} verify shard(s); {len(methods)} method claim(s) "
+          f"across {len(idx['verifyShards'])} verify shard(s); {n_real} method claim(s) "
           f"from {n_sent} sentence(s)")
     print("  " + "  ".join(f"{k}: {n}" for k, n in by_state.items()))
     print("  wrote verifications.jsonl, verified_results.jsonl, method_claims.jsonl")
@@ -488,9 +509,13 @@ def cmd_check(run_dir: Path) -> int:
 # candidates
 # --------------------------------------------------------------------------- #
 
-def finding_key(anchor: str, summary: str) -> str:
-    h = hashlib.sha1(f"candidate|{anchor}|{summary}".encode("utf-8")).hexdigest()[:10]
-    return f"f-{h}"
+def content_key(candidate: dict) -> str:
+    """The key covers the candidate's whole content (anchor, summary, sources, claim
+    ids, evidence and claim text), so when any of it changes the key changes and
+    refuter and adjudicator files written for the old content match nothing. The
+    ledger finding id is separate: it stays anchor plus summary."""
+    body = json.dumps(candidate, sort_keys=True, ensure_ascii=True)
+    return "f-" + hashlib.sha1(("candidate|" + body).encode("utf-8")).hexdigest()[:10]
 
 
 def ledger_finding_id(anchor: str, summary: str) -> str:
@@ -556,9 +581,8 @@ def build_candidates(run_dir: Path) -> list[dict]:
 
     def add(anchor, summary, source, claim_id, evidence, claim_text):
         k = (anchor, summary)
-        c = merged.setdefault(k, {"key": finding_key(anchor, summary), "anchor_id": anchor,
-                                  "summary": summary, "sources": [], "claim_ids": [],
-                                  "evidence": [], "claims": []})
+        c = merged.setdefault(k, {"anchor_id": anchor, "summary": summary, "sources": [],
+                                  "claim_ids": [], "evidence": [], "claims": []})
         if source not in c["sources"]:
             c["sources"].append(source)
         if claim_id and claim_id not in c["claim_ids"]:
@@ -581,13 +605,21 @@ def build_candidates(run_dir: Path) -> list[dict]:
     for ld in leads:
         add(ld["anchor_id"], ld["summary"].strip(), f"lead:{ld['origin']}", "",
             ld["evidence"].strip(), ld["texts"])
-    return list(merged.values())
+    return [{"key": content_key(c), **c} for c in merged.values()]
 
 
 def cmd_candidates(run_dir: Path) -> int:
     clear(run_dir, CANDIDATES_OUT, PANEL_OUT, FINALIZE_OUT)
     cands = build_candidates(run_dir)
     write_jsonl(run_dir / "candidates.jsonl", cands)
+    keys = {c["key"] for c in cands}
+    rd = results_dir(run_dir)
+    if rd.is_dir():
+        for f in sorted(rd.glob("refute_f-*.json")) + sorted(rd.glob("adjudicate_f-*.json")):
+            key = f.stem.split("_")[1] if f.stem.startswith("refute_") else f.stem[len("adjudicate_"):]
+            if key not in keys:
+                print(f"warning: {f.name} matches no current candidate (its candidate changed or is gone) "
+                      f"and will be ignored; delete it", file=sys.stderr)
     print(f"{len(cands)} candidate finding(s) -> candidates.jsonl")
     for c in cands:
         print(f"  {c['key']}  [{'+'.join(c['sources'])}]  refuters write "
@@ -740,7 +772,7 @@ def cmd_finalize(run_dir: Path) -> int:
         "upheld": upheld, "refuted": refuted, "unresolved": unresolved,
         "false_finding_rate": (refuted / len(cands)) if cands else 0,
         "candidates": len(cands),
-        "method_claims": len(methods),
+        "method_claims": sum(1 for m in methods if m["verdict"] != "NO_CLAIM"),
     }
     write_json(run_dir / "counts.json", counts)
     print(f"findings: {upheld} upheld, {refuted} refuted, {unresolved} unresolved "
@@ -750,35 +782,117 @@ def cmd_finalize(run_dir: Path) -> int:
 
 
 # --------------------------------------------------------------------------- #
-# carried (read-only)
+# carried and leftover (read-only)
 # --------------------------------------------------------------------------- #
 
-def cmd_carried(paper: str, run: str, repo_root: Path | None) -> int:
+COVERED_OK = ("VERIFIED_RECOMPUTED", "VERIFIED_CORROBORATED")
+
+
+def earlier_sources(paper: str, run: str, repo_root: Path | None) -> dict[str, set[str]]:
+    """Ledger finding id -> sources, from the findings.jsonl of every earlier run."""
+    out: dict[str, set[str]] = {}
+    runs = L.audit_dir(paper, repo_root) / "runs"
+    for d in sorted(runs.glob("*")) if runs.is_dir() else []:
+        f = d / "findings.jsonl"
+        if d.name == run or not f.exists():
+            continue
+        rows, _ = read_jsonl(f)
+        for r in rows:
+            if isinstance(r.get("anchor_id"), str) and isinstance(r.get("summary"), str) \
+                    and isinstance(r.get("sources"), list):
+                out.setdefault(ledger_finding_id(r["anchor_id"], r["summary"]), set()).update(
+                    x for x in r["sources"] if isinstance(x, str))
+    return out
+
+
+def cmd_carried(paper: str, run: str, run_dir: Path, repo_root: Path | None) -> int:
     st = L.load_state(paper, repo_root)
     if not any(r["run_id"] == run for r in st.runs):
         raise Invalid(f"no run {run!r} in the ledger for {paper!r}")
-    rows = []
-    for f in st.open_findings():
-        if f.run_id == run:
-            continue   # raised by this run
-        claims = [c for c in st.claims.values() if c.anchor_id == f.anchor_id and c.run_id == run]
-        states = {c.state for c in claims}
-        if f.state == "ORPHANED":
-            action, why = "AUTHOR_DECISION", "its anchor is absent from this run"
-        elif f.state == "APPLIED" and claims and states <= {"VERIFIED_RECOMPUTED", "VERIFIED_CORROBORATED"}:
-            action, why = "CLOSED_VERIFIED", f"all {len(claims)} claim(s) at this anchor verified in this run"
-        elif f.state == "APPLIED" and "DISPUTED" in states:
-            action, why = "UPHELD", "a claim at this anchor is still disputed in this run"
-        elif f.state == "APPLIED":
-            action, why = "KEEP_OPEN", f"claims at this anchor are not all verified (states: {sorted(states) or 'none'})"
-        else:
-            action, why = "WALK", f"state {f.state}: stays open for the walk"
-        rows.append((f.finding_id, f.state, action, why, f.summary))
-    if not rows:
+    claims_file = _read_all(run_dir, "claims.jsonl")
+    sentences = _read_all(run_dir, "sentences_for_model.jsonl", required=False)
+    methods = _read_all(run_dir, "method_claims.jsonl", required=False)
+    cands = _read_all(run_dir, "candidates.jsonl", required=False)
+    findings = _read_all(run_dir, "findings.jsonl", required=False)
+    verdict_of = {f.get("key"): f.get("verdict") for f in findings}
+    sources = earlier_sources(paper, run, repo_root)
+    claim_anchors = {c.get("anchor_id") for c in claims_file}
+    sent_anchors = {s.get("anchor_id") for s in sentences}
+
+    carried = [f for f in st.open_findings() if f.run_id != run]
+    if not carried:
         print("no findings carried in from earlier runs")
         return 0
-    for fid, state, action, why, summary in rows:
-        print(f"{fid}\t{state}\t{action}\t{why}\t{summary}")
+    for f in carried:
+        a = f.anchor_id
+        present = a in claim_anchors or a in sent_anchors
+        srcs = sorted(sources.get(f.finding_id, set()))
+        claim_rows = sorted((c.claim_id, c.state) for c in st.claims.values()
+                            if c.anchor_id == a and c.run_id == run)
+        sent_idx = sorted(s.get("index") for s in sentences if s.get("anchor_id") == a)
+        method_rows = [(m["index"], m["verdict"]) for m in methods if m.get("anchor_id") == a]
+        cand_rows = [(c["key"], c["summary"], verdict_of.get(c["key"], "no verdict"))
+                     for c in cands if c.get("anchor_id") == a]
+        upheld_here = [x for x in findings if x.get("anchor_id") == a and x.get("verdict") == "UPHELD"]
+
+        print(f.finding_id)
+        print(f"  state: {f.state}")
+        print(f"  summary: {f.summary}")
+        print(f"  sources: {', '.join(srcs) if srcs else 'unknown'}")
+        print(f"  anchor present in this run: {'yes' if present else 'no'} "
+              f"(claims: {a in claim_anchors}, sentences: {a in sent_anchors})")
+        print("  claims at the anchor in this run: "
+              + ("; ".join(f"{c}={s}" for c, s in claim_rows) or "none"))
+        print("  method rows at the anchor in this run: "
+              + ("; ".join(f"sentence {i}={v}" for i, v in method_rows) or "none")
+              + (f" (sentences: {sent_idx})" if sent_idx else ""))
+        print("  candidates at the anchor in this run: "
+              + ("; ".join(f"{k} -> {v}" for k, _, v in cand_rows) or "none"))
+
+        # exactly one of four words, by these rules only
+        if not present:
+            word, why = "ANCHOR_ABSENT", ""
+        elif f.state == "APPLIED" and upheld_here:
+            word, why = "REOPEN", f" this run upheld {upheld_here[0].get('key')}: {upheld_here[0].get('summary')}"
+        else:
+            reasons = []
+            if f.state != "APPLIED":
+                reasons.append(f"the finding is {f.state}, not APPLIED, so no fix is recorded")
+            if not srcs:
+                reasons.append("its sources are unknown, so what to re-check is unknown")
+            if any(x.startswith("lead") for x in srcs):
+                reasons.append("it came from a scanner or re-execution lead: repeat that step and "
+                               "compare the lead; this audit did not")
+            if cand_rows:
+                reasons.append("this run has a candidate at the anchor (" +
+                               ", ".join(v for _, _, v in cand_rows) + ")")
+            bad = [f"{c}={s}" for c, s in claim_rows if s not in COVERED_OK]
+            if bad:
+                reasons.append("claims not verified: " + ", ".join(bad))
+            for i in sent_idx:
+                rows = [m["verdict"] for m in methods if m.get("index") == i and m.get("anchor_id") == a]
+                if not rows:
+                    reasons.append(f"sentence {i} at the anchor has no method row")
+                elif any(v not in ("IMPLEMENTED", "NO_CLAIM") for v in rows):
+                    reasons.append(f"sentence {i} has a method row that is not IMPLEMENTED or NO_CLAIM")
+            if reasons:
+                word, why = "KEEP_OPEN", " " + "; ".join(reasons)
+            else:
+                word, why = "ELIGIBLE_TO_CLOSE", ""
+        print(f"  result: {word}{(' --' + why) if why else ''}")
+    return 0
+
+
+def cmd_leftover(paper: str, run: str, run_dir: Path, repo_root: Path | None) -> int:
+    st = L.load_state(paper, repo_root)
+    if not any(r["run_id"] == run for r in st.runs):
+        raise Invalid(f"no run {run!r} in the ledger for {paper!r}")
+    current = {c.get("claim_id") for c in _read_all(run_dir, "claims.jsonl")}
+    left = sorted((c for c in st.claims.values() if c.state == "EXTRACTED" and c.claim_id not in current),
+                  key=lambda c: c.claim_id)
+    print(f"{len(left)} leftover claim(s): EXTRACTED in the ledger and not in {run}'s claims.jsonl")
+    for c in left:
+        print(f"{c.claim_id}\t{c.run_id}\t{c.type}\t{c.value}")
     return 0
 
 
@@ -794,17 +908,21 @@ def main(argv: list[str] | None = None) -> int:
     sub = ap.add_subparsers(dest="cmd", required=True)
     for name in ("plan", "check", "candidates", "panel", "finalize"):
         sub.add_parser(name).add_argument("--run-dir", type=Path, required=True)
-    p = sub.add_parser("carried")
-    p.add_argument("--paper", required=True)
-    p.add_argument("--run", required=True)
-    p.add_argument("--repo-root", type=Path, default=None)
+    for name in ("carried", "leftover"):
+        p = sub.add_parser(name)
+        p.add_argument("--paper", required=True)
+        p.add_argument("--run", required=True)
+        p.add_argument("--run-dir", type=Path, required=True)
+        p.add_argument("--repo-root", type=Path, default=None)
     args = ap.parse_args(argv)
     try:
-        if args.cmd == "carried":
-            return cmd_carried(args.paper, args.run, args.repo_root)
         if not args.run_dir.is_dir():
             print(f"error: --run-dir {args.run_dir} is not a directory", file=sys.stderr)
             return 2
+        if args.cmd == "carried":
+            return cmd_carried(args.paper, args.run, args.run_dir, args.repo_root)
+        if args.cmd == "leftover":
+            return cmd_leftover(args.paper, args.run, args.run_dir, args.repo_root)
         return {"plan": cmd_plan, "check": cmd_check, "candidates": cmd_candidates,
                 "panel": cmd_panel, "finalize": cmd_finalize}[args.cmd](args.run_dir)
     except Invalid as e:

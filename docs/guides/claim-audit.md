@@ -49,19 +49,20 @@ phases.
 | Step | What happens | Sub-agents |
 |---|---|---|
 | 1 | Confirm the manuscript file with you | none |
-| 2 | Resume an incomplete run or start one; freeze the file (SHA256, accepted text, tables, captions, references, images) | none |
+| 2 | Start a run, list the open findings from earlier runs, freeze the file (SHA256, accepted text, tables, captions, references, images) | none |
 | 3 | Look at every figure and write notes | none (the orchestrating session itself) |
-| 4 | Extract every claim, load it into the ledger, then carry earlier open findings forward | none |
-| 5 | Re-run the pipeline in an isolated copy and compare with the frozen outputs, after asking you (skipped with `--no-reexec` or when nothing changed) | none |
+| 4 | Extract every claim and load it into the ledger | none |
+| 5 | Re-run the pipeline in an isolated copy and compare with the frozen outputs, after asking you (skipped with `--no-reexec` or if you decline) | none |
 | 6 | Stage source tables, resolve rote claims by script, scan document-generation scripts, shard the rest | none |
 | 7 | Show the dispatch plan and ask whether to proceed | none |
 | 8 | Verify the residual claims; resolve method claims against code; run the enumeration check | yes |
 | 9 | Refute every candidate finding with two lenses; adjudicate disagreements | yes |
 | 10 | Write findings, then verifications, to the ledger | none |
-| 11 | Propose transitions for findings carried in from earlier runs | none |
-| 12 | Write the residual-risk note | none |
-| 13 | Report, then walk the open findings one at a time | none |
-| 14 | The submission gate (`--gate` runs only this) | none |
+| 11 | List claims an abandoned run left behind and, if you agree, mark them superseded | none |
+| 12 | Show the facts for each finding carried in from earlier runs and the one word the rules give it | none |
+| 13 | Write the residual-risk note | none |
+| 14 | Report, then walk the open findings one at a time | none |
+| 15 | The submission gate (`--gate` runs only this) | none |
 
 The script `scripts/audit/collect_results.py` does the arithmetic between the sub-agent steps:
 it checks that every shard returned exactly one valid result per claim (and that every sentence
@@ -80,17 +81,21 @@ finding: it is listed in the residual-risk note instead.
 still missing, an adjudicator can refute the finding or leave it open, but it cannot uphold it.
 
 **Carried findings.** Findings still open from an earlier run are listed after the ledger is
-updated. A fix you applied is closed only if every claim at that anchor verified in the new run;
-a claim that is still disputed sends the finding back to upheld; an orphaned finding (its anchor
-no longer exists) needs your decision.
+updated, each with the facts this run established (claim states and method rows at its anchor,
+any candidate raised there) and one word by fixed rules. `ELIGIBLE_TO_CLOSE` requires that a fix
+is recorded, the finding's sources are known and include no lead, every claim and method sentence
+at the anchor was re-checked and passed, and nothing was raised there. `REOPEN` means this run
+upheld a finding at the same anchor. `ANCHOR_ABSENT` means the text is gone. Everything else is
+`KEEP_OPEN` with the reason; a finding that came from a scanner or re-execution lead stays open
+until that step is repeated, because this audit did not compare it. Nothing moves without your
+decision.
 
-**Resuming and abandoning.** The ledger counts claims from every run and the gate reads the
-latest run, so an abandoned run keeps unverified claims that block the gate, and starting a new
-run stops an earlier passing audit from counting. The skill offers to resume an incomplete run.
-If you decline the dispatch plan in Step 7 the run stays started: the gate fails until it is
-finished.
-
-
+**Abandoned runs.** A run is never resumed. The ledger counts claims from every run and the gate
+reads the latest run, so a declined or interrupted run leaves claims that stay unverified, and
+starting a new run stops an earlier passing audit from counting. After the ledger update the skill
+lists the claims left over from earlier runs that are not in the manuscript audited now, asks you
+once, and marks them superseded so the gate can pass. A later run completing does not clear them
+by itself.
 
 ## Claim states
 
@@ -109,7 +114,7 @@ came from that source.
 
 `RAISED` (internal) → `UPHELD` (survived refutation) → `REPORTED` (shown to you) → `DECIDED` →
 `APPLIED` → `CLOSED_VERIFIED`. The skill sends every finding through the refuter panel before it
-is written to the ledger, so it enters as `REPORTED`, `REFUTED` or `DEFERRED`. A finding that fails refutation becomes `REFUTED`, which is
+is written to the ledger, so it enters as `REPORTED`, `REFUTED` or `DEFERRED`. `UPHELD` always means both lenses returned and the panel (or the adjudicator, with both lenses present) upheld it. A `DEFERRED` finding is an open question; if you decide to act on it it moves to `REPORTED` with a note that it was not upheld by the panel, otherwise to `CANCELLED`. A finding that fails refutation becomes `REFUTED`, which is
 terminal and recorded: raising the same anchor again later produces a warning. A finding the
 panel could not settle becomes `DEFERRED`, an open question. You can also end a finding as
 `ACCEPTED_RISK` with a dated decision, or `CANCELLED`. `CLOSED_VERIFIED` is reachable only from `APPLIED`, so a finding cannot be closed without a re-verified fix, and the skill sends every finding through the refuter panel before `REPORTED`.
@@ -179,4 +184,4 @@ reach an agent.
 - A claim stays `DISPUTED` after its finding is refuted. The refutation is recorded on the
   finding; the residual-risk note gives the count.
 - Interactive only. There is no headless mode and no per-section scoping.
-- An abandoned run blocks the gate until it is finished or a later run completes (see above).
+- An abandoned run blocks the gate until its leftover claims are marked superseded (see above).

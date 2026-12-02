@@ -33,7 +33,7 @@ def test_frontmatter():
 
 
 def test_skill_is_readable_in_size():
-    assert len(SKILL.read_text(encoding="utf-8").splitlines()) <= 360
+    assert len(SKILL.read_text(encoding="utf-8").splitlines()) <= 420
 
 
 def test_no_workflow_tool_no_section_flag_no_headless():
@@ -88,7 +88,7 @@ def test_every_ledger_subcommand_the_skill_uses_exists():
 def test_every_collector_subcommand_the_skill_uses_exists():
     src = (AUDIT / "collect_results.py").read_text(encoding="utf-8")
     used = set(re.findall(r"collect_results\.py\s+([a-z]+)", both()))
-    assert used == {"plan", "check", "candidates", "panel", "finalize", "carried"}
+    assert used == {"plan", "check", "candidates", "panel", "finalize", "carried", "leftover"}
     for sub in used:
         assert f'"{sub}"' in src
 
@@ -181,7 +181,7 @@ def test_reexecution_step_is_isolated_and_reports_whether_it_ran():
 
 def test_residual_risk_note_names_the_four_items_the_gate_looks_for():
     text = SKILL.read_text(encoding="utf-8")
-    step11 = text[text.index("### Step 12"):text.index("### Step 13")]
+    step11 = text[text.index("### Step 13"):text.index("### Step 14")]
     for stem in ("corroboration", "never opened", "unverifiable", "false findings"):
         assert stem in step11
     import sys
@@ -212,7 +212,7 @@ def test_the_skill_never_raises_findings_directly_and_leads_go_through_the_panel
     assert "ledger.py raise" not in text.replace("never calls `ledger.py raise`", "")
     assert "leads.jsonl" in step(5) and "never calls `ledger.py raise`" in step(5)
     assert '"origin": "scanner" or "reexec"' in step(5)
-    assert "matches no manuscript claim" in step(5) and "RESIDUAL_RISK.md" in step(5)
+    assert "no manuscript claim carries it" in step(5) and "RESIDUAL_RISK.md" in step(5)
     assert "leads.jsonl" in step(9)
 
 
@@ -229,13 +229,23 @@ def test_ledger_ingest_applies_findings_before_verifications():
     assert "finalize" in s10 and s10.index("finalize") < s10.index("apply-findings")
 
 
-def test_reconcile_runs_after_load_claims_and_is_described_truthfully():
+def test_reconcile_runs_right_after_start_run_and_is_described_truthfully():
     s2, s4 = step(2), step(4)
-    assert "reconcile" not in s2.replace("reconcile", "", 0) or "ledger.py reconcile" not in s2
-    assert s4.index("load-claims") < s4.index("reconcile {id}")
-    assert "carryforward.jsonl" in s4 and "ORPHANED" in s4 and "does not re-check" in s4
-    s11 = step(11)
-    assert "collect_results.py carried" in s11 and "CLOSED_VERIFIED" in s11 and "UPHELD" in s11
+    assert s2.index("start-run") < s2.index("reconcile {id}") < s2.index("freeze_docx.py")
+    assert "reconcile" not in s4
+    assert "carryforward.jsonl" in s2 and "does not check anchors" in s2 and "re-checks nothing" in s2
+    s12 = step(12)
+    assert "collect_results.py carried" in s12 and "ANCHOR_ABSENT" in s12
+
+
+def test_carried_step_names_the_four_words_and_the_transitions():
+    s12 = step(12)
+    for word in ("ELIGIBLE_TO_CLOSE", "REOPEN", "ANCHOR_ABSENT", "KEEP_OPEN"):
+        assert word in s12, word
+    assert "one at a time" in s12 and "what was and was not re-checked" in s12
+    assert "two transitions" in s12 and "`APPLIED` to\n`UPHELD`".replace("\n", " ") in s12
+    assert "`ORPHANED`" in s12 and "Do not offer `UPHELD`" in s12
+    assert "never proposes a ledger state" in s12
 
 
 def test_literal_run_ids_and_empty_run_id_stop():
@@ -245,20 +255,23 @@ def test_literal_run_ids_and_empty_run_id_stop():
     assert "$RUN" not in text and "$RUN_DIR" not in text
 
 
-def test_resume_and_abandon_behaviour_is_documented():
-    s2, s7 = step(2), step(7)
-    assert "resume" in s2 and "latest run only" in s2 and "block the gate" in s2
-    assert "never repeat" in s2.lower() or "Do not repeat" in s2
-    assert "stop and" in s7.lower() or "stop," in s7.lower()
-    assert "gate fails until" in s7 and "no longer counts" in s7
+def test_runs_are_never_resumed_and_leftovers_are_cleared_after_asking():
+    text = SKILL.read_text(encoding="utf-8")
+    s2, s7, s11 = step(2), step(7), step(11)
+    assert "A run is never resumed" in s2 and "starts a new run" in s2
+    assert "resume" not in text.lower().replace("never resumed", "").replace("not resumed", "")
+    assert "gate fails until a later run is completed **and** Step 11 clears" in s7
+    assert "collect_results.py leftover" in s11 and "ask the user once" in s11
+    assert "--state SUPERSEDED" in s11 and "not in the manuscript audited in run" in s11
 
 
 def test_reexecution_asks_hashes_and_stops_on_a_change():
     s5 = step(5)
-    assert "**Ask the user**" in s5
+    assert "Skip with `--no-reexec`. Otherwise ask the user" in s5.replace("**", "")
+    assert "they may decline" in s5 and "commit" not in s5.split("If it runs")[0]
     assert "gold_hashes_before.txt" in s5 and "gold_hashes_after.txt" in s5
     assert "Any difference stops the" in s5
-    assert "timestamps" in s5 and "row order" in s5 and "substantive" in s5
+    assert "timestamps" in s5 and "row order" in s5 and "reexec_diff.md" in s5
 
 
 def test_questions_are_asked_one_at_a_time():
@@ -291,10 +304,17 @@ def test_lens_re_dispatch_and_downgrade_are_stated():
 def test_prompts_enumerate_the_method_pass_and_quote_relayed_text_as_data():
     prompts = PROMPTS.read_text(encoding="utf-8")
     assert "NO_CLAIM" in prompts and "every sentence" in prompts.lower()
-    assert prompts.count("<<<DATA") == 3 and prompts.count("DATA>>>") == 3
+    assert prompts.count("<<<DATA-{NONCE}") == 3 and prompts.count("DATA-{NONCE}>>>") == 3
+    assert "<<<DATA\n" not in prompts and "DATA>>>" not in prompts
     assert prompts.count("written by other agents") == 3
     assert "{CANDIDATE_JSON}" in prompts and "pasted as JSON exactly as the files hold them" in prompts
+    assert "fresh random token" in prompts and "never reused" in prompts
     assert "{SUMMARY}" not in prompts and "{EVIDENCE}" not in prompts and "{ANCHOR}" not in prompts
+
+
+def test_the_skill_tells_the_orchestrator_to_use_a_fresh_nonce_per_dispatch():
+    s9 = step(9)
+    assert s9.count("fresh `{NONCE}`") == 1 and "fresh nonce" in s9
 
 
 def test_prompts_require_evidence_and_a_reason():
@@ -308,3 +328,23 @@ def test_ref_variant_for_bibtex_marks_library_keyed_claims_unreachable():
     assert "Paste only the variant for `{PROVIDER}`" in prompts
     bib = prompts[prompts.index("[bibtex]"):prompts.index("[any other provider")]
     assert "UNREACHABLE" in bib and "Do not mark it DISPUTED" in bib
+
+
+def test_deferred_findings_are_never_recorded_as_upheld_by_the_skill():
+    s14 = step(14)
+    assert "DEFERRED` to `REPORTED`" in s14 and "not upheld by the panel" in s14
+    assert "Only the panel sets `UPHELD`" in s14
+    assert "`DEFERRED` finding goes to `UPHELD`" not in s14
+
+
+def test_step_9_says_what_a_change_requires():
+    s9 = step(9)
+    assert "delete its invalid file first" in s9 or "delete its invalid" in s9
+    assert "re-running `check`" in s9 and "then `candidates`" in s9
+    assert "A change to a refuter file only means re-running `panel`" in s9
+    assert "if any result changes after" not in s9.lower()
+
+
+def test_old_results_archive_name_includes_the_time():
+    s6 = step(6)
+    assert "agent_results_archived_$(date +%Y%m%d-%H%M%S)" in s6

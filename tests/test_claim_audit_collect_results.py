@@ -372,11 +372,14 @@ def test_method_empty_result_file_no_longer_passes_for_a_shard_with_sentences(ru
     assert "method_001.jsonl" in r.stderr and "[0, 1, 2]" in r.stderr
 
 
-def test_method_all_no_claim_passes_and_writes_no_method_claims(runm):
+def test_method_all_no_claim_passes_and_records_the_no_claim_rows(runm):
     write_all_ok(runm)
     jl(method_file(runm), method_rows())
     assert cli(runm, "check").returncode == 0
-    assert read_jl(runm / "method_claims.jsonl") == []
+    rows = read_jl(runm / "method_claims.jsonl")
+    assert [r["verdict"] for r in rows] == ["NO_CLAIM"] * 3 and [r["index"] for r in rows] == [0, 1, 2]
+    cli(runm, "candidates")
+    assert read_jl(runm / "candidates.jsonl") == []
 
 
 def test_method_missing_index_is_named(runm):
@@ -392,7 +395,7 @@ def test_method_two_rows_for_one_sentence_are_allowed(runm):
            {"index": 1, "claim": "b", "verdict": "IMPLEMENTED", "evidence": "y"}]
     jl(method_file(runm), method_rows(overrides={1: two}))
     assert cli(runm, "check").returncode == 0
-    assert len(read_jl(runm / "method_claims.jsonl")) == 2
+    assert len([r for r in read_jl(runm / "method_claims.jsonl") if r["verdict"] != "NO_CLAIM"]) == 2
 
 
 def test_method_results_take_anchor_from_the_shard(runm):
@@ -1048,3 +1051,112 @@ def test_a_malformed_panel_json_is_a_clean_exit_1(tmp_path, content):
     (run / "panel.json").write_text(content, encoding="utf-8")
     r = cli(run, "finalize")
     assert r.returncode == 1 and "Traceback" not in r.stderr and "panel" in r.stderr
+
+
+# --------------------------------------------------------------------------- #
+# Fix round 2
+# --------------------------------------------------------------------------- #
+
+# --- item 6: the key covers the candidate's whole content
+
+def test_a_changed_candidate_gets_a_new_key_and_old_refuter_files_match_nothing(tmp_path):
+    run = make_run(tmp_path, [claim(1)])
+    write_all_ok(run, {"C0001": dispute("C0001", "same")})
+    jl(run / "claims.jsonl", [claim(1)])
+    assert cli(run, "check").returncode == 0
+    cli(run, "candidates")
+    old = read_jl(run / "candidates.jsonl")[0]["key"]
+    refute(run, old, "A", False)
+    refute(run, old, "B", False)
+    cli(run, "panel")
+    write_leads(run, [{"anchor_id": "A0001", "summary": "same", "evidence": "new evidence", "origin": "scanner"}])
+    r = cli(run, "candidates")
+    new = read_jl(run / "candidates.jsonl")[0]["key"]
+    assert new != old
+    assert f"refute_{old}_A.json" in r.stderr and "matches no current candidate" in r.stderr
+    cli(run, "panel")
+    panel = json.loads((run / "panel.json").read_text(encoding="utf-8"))
+    assert panel[0]["status"] == "UNRESOLVED" and panel[0]["a"] is None and panel[0]["b"] is None
+    # an old adjudication is warned about too
+    adjudicate(run, old, "UPHELD")
+    assert f"adjudicate_{old}.json" in cli(run, "candidates").stderr
+
+
+def test_the_key_is_stable_for_unchanged_content(tmp_path):
+    run = prepared(tmp_path)
+    cli(run, "candidates")
+    first = [c["key"] for c in read_jl(run / "candidates.jsonl")]
+    cli(run, "candidates")
+    assert [c["key"] for c in read_jl(run / "candidates.jsonl")] == first
+
+
+def test_a_lead_with_separators_roundtrips_through_finalize(tmp_path):
+    run = make_run(tmp_path, [claim(1)])
+    write_all_ok(run)
+    jl(run / "claims.jsonl", [claim(1)])
+    assert cli(run, "check").returncode == 0
+    write_leads(run, [{"anchor_id": "A0001", "summary": "a\u2028b\u2029c\u0085d",
+                       "evidence": "e\u2028f", "origin": "reexec"}])
+    cli(run, "candidates")
+    key = read_jl(run / "candidates.jsonl")[0]["key"]
+    refute(run, key, "A", False)
+    refute(run, key, "B", False)
+    cli(run, "panel")
+    assert cli(run, "finalize").returncode == 0
+    f = read_jl(run / "findings.jsonl")[0]
+    assert f["summary"] == "a\u2028b\u2029c\u0085d"
+
+
+# --- item 8: method cross-checks, evidence, mixed verdicts
+
+def test_a_sentence_missing_from_every_method_shard_is_caught(runm):
+    write_all_ok(runm)
+    jl(method_file(runm), method_rows())
+    jl(runm / "sentences_for_model.jsonl", [sentence(0), sentence(1), sentence(2), sentence(7)])
+    r = cli(runm, "check")
+    assert r.returncode == 1 and "method shards do not cover" in r.stderr and "[7]" in r.stderr
+
+
+def test_sentences_with_no_method_shards_are_caught(tmp_path):
+    run = make_run(tmp_path, [claim(1)])
+    write_all_ok(run)
+    jl(run / "sentences_for_model.jsonl", [sentence(0)])
+    r = cli(run, "check")
+    assert r.returncode == 1 and "no method shards" in r.stderr
+
+
+def test_a_shard_index_list_that_disagrees_with_the_shard_file_is_caught(runm):
+    write_all_ok(runm)
+    jl(method_file(runm), method_rows())
+    idx = index(runm)
+    idx["methodShards"][0]["indices"] = [0, 1]
+    write_index(runm, idx)
+    r = cli(runm, "check")
+    assert r.returncode == 1 and "`indices` do not match" in r.stderr
+
+
+@pytest.mark.parametrize("evidence", ["", "  ", None])
+@pytest.mark.parametrize("verdict", ["IMPLEMENTED", "STALE", "NOT_IMPLEMENTED"])
+def test_a_method_row_needs_evidence(runm, verdict, evidence):
+    write_all_ok(runm)
+    row = {"index": 1, "claim": "c", "verdict": verdict, "finding_summary": "s"}
+    if evidence is not None:
+        row["evidence"] = evidence
+    jl(method_file(runm), method_rows(overrides={1: [row]}))
+    r = cli(runm, "check")
+    assert r.returncode == 1 and "empty or missing evidence" in r.stderr
+
+
+def test_no_claim_does_not_need_evidence(runm):
+    write_all_ok(runm)
+    jl(method_file(runm), method_rows())
+    assert cli(runm, "check").returncode == 0
+
+
+def test_no_claim_mixed_with_another_verdict_on_one_index_is_a_validation_failure(runm):
+    write_all_ok(runm)
+    mixed = [{"index": 1, "verdict": "NO_CLAIM"},
+             {"index": 1, "claim": "c", "verdict": "IMPLEMENTED", "evidence": "x"}]
+    jl(method_file(runm), method_rows(overrides={1: mixed}))
+    r = cli(runm, "check")
+    assert r.returncode == 1 and "both a NO_CLAIM row and another verdict" in r.stderr and "[1]" in r.stderr

@@ -9,6 +9,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions are int
 - Claim-audit tooling in `scripts/audit/` (#8): an append-only claim ledger with a model-free submission gate (`ledger.py`), manuscript freeze and extraction (`freeze_docx.py`), mechanical claim extraction (`extract_claims.py`), deterministic pre-verification (`verify_mechanical.py`), residual sharding (`preshard_claims.py`), a doc-gen literal scanner (`scan_docgen_literals.py`) and an absence probe (`absence_probe.sh`).
 - `/claim-audit` (#8): the pre-submission audit skill, with its sub-agent prompt templates (`.claude/skills/claim-audit/PROMPTS.md`), `scripts/audit/collect_results.py` (a deterministic collector that decides coverage and verdicts from sub-agent result files: the enumeration check, candidate findings, the two-lens refuter panel and final verdicts), and a [claim audit guide](docs/guides/claim-audit.md). Sub-agents are ad-hoc Agent-tool dispatches with models pinned by tier name; the skill shows the dispatch plan and asks once before dispatching. Not yet run on a real manuscript.
 
+### Changed
+- Claim-audit tools (#8): JSON Lines are written with ASCII-only escapes (`ledger.py`, `extract_claims.py`, `verify_mechanical.py`; `preshard_claims.py` escapes only U+2028, U+2029 and U+0085) and read by splitting on `\n`, so those characters inside a manuscript value no longer break `claims.jsonl` or the ledger; ledgers written the old way still load. `ledger.py apply-findings` now leaves a finding unchanged when it is open or accepted as a risk (and when a new refuted verdict meets a refuted, closed or cancelled finding), and prints each one it left alone.
+
 ## [0.12.1] - 2026-11-23
 
 Documentation fixes only: no change to skills, agents, hooks, rules or scripts. Published so the
