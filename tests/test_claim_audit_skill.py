@@ -238,14 +238,33 @@ def test_reconcile_runs_right_after_start_run_and_is_described_truthfully():
     assert "collect_results.py carried" in s12 and "ANCHOR_ABSENT" in s12
 
 
-def test_carried_step_names_the_four_words_and_the_transitions():
+def test_carried_step_names_the_three_words_and_the_transitions():
     s12 = step(12)
-    for word in ("ELIGIBLE_TO_CLOSE", "REOPEN", "ANCHOR_ABSENT", "KEEP_OPEN"):
+    for word in ("ELIGIBLE_TO_CLOSE", "ANCHOR_ABSENT", "KEEP_OPEN"):
         assert word in s12, word
+    assert "REOPEN" not in SKILL.read_text(encoding="utf-8")
     assert "one at a time" in s12 and "what was and was not re-checked" in s12
-    assert "two transitions" in s12 and "`APPLIED` to\n`UPHELD`".replace("\n", " ") in s12
-    assert "`ORPHANED`" in s12 and "Do not offer `UPHELD`" in s12
-    assert "never proposes a ledger state" in s12
+    assert "does not show the defect is gone" in s12 and "not already `ORPHANED`" in s12
+    assert "Never `CLOSED_VERIFIED` and never `UPHELD` on this path" in s12
+    assert "stays `ORPHANED` and blocks the gate" in s12
+    assert "Nothing else may close a carried finding" in s12
+    assert "never moves a finding to `UPHELD`" in s12 and "never proposes a ledger state" in s12
+    assert "exits 1 if this run's candidates, findings or method files are missing" in s12
+
+
+def test_the_skill_never_transitions_a_finding_to_upheld_by_hand():
+    text = SKILL.read_text(encoding="utf-8")
+    assert not re.search(r"transition[^\n]*--to\s+UPHELD", text)
+    assert not re.search(r"--to\s+`?UPHELD", text)
+    assert "never moves a finding to `UPHELD` by hand" in step(10)
+
+
+def test_the_apply_findings_behaviour_and_accepted_risk_are_stated():
+    s10, s14 = step(10), step(14)
+    assert "keeps its earlier history and decision" in s10 and "detected again" in s10
+    assert "ACCEPTED_RISK` with a\ndated decision".replace("\n", " ") in s10
+    assert "comes back as `REPORTED` with its earlier decision shown" in s14
+    assert "is already `REPORTED`; the note below is never put on it" in s14
 
 
 def test_literal_run_ids_and_empty_run_id_stop():
@@ -287,7 +306,7 @@ def test_questions_are_asked_one_at_a_time():
 
 def test_old_agent_results_are_set_aside_if_sharding_is_repeated():
     s6 = step(6)
-    assert "agent_results_archived_" in s6 and "Never reuse it" in s6
+    assert "agent_results_archived_" in s6 and "Never reuse the old folder" in s6
 
 
 def test_effort_is_passed_with_the_model():
@@ -332,7 +351,7 @@ def test_ref_variant_for_bibtex_marks_library_keyed_claims_unreachable():
 
 def test_deferred_findings_are_never_recorded_as_upheld_by_the_skill():
     s14 = step(14)
-    assert "DEFERRED` to `REPORTED`" in s14 and "not upheld by the panel" in s14
+    assert "act on a `DEFERRED` finding, move it to `REPORTED`" in s14 and "not upheld by the panel" in s14
     assert "Only the panel sets `UPHELD`" in s14
     assert "`DEFERRED` finding goes to `UPHELD`" not in s14
 
@@ -347,4 +366,24 @@ def test_step_9_says_what_a_change_requires():
 
 def test_old_results_archive_name_includes_the_time():
     s6 = step(6)
-    assert "agent_results_archived_$(date +%Y%m%d-%H%M%S)" in s6
+    assert "agent_results_archived_<YYYY-MM-DD>" in s6 and ".claude/rules/outputs.md" in s6 and "numeric suffix" in s6
+
+
+def test_the_tool_table_lists_leftover_and_step_9_names_changed_candidates_only():
+    text = SKILL.read_text(encoding="utf-8")
+    assert "leftover claims |" in text
+    assert "Only a candidate whose content changed gets a new key" in step(9)
+    assert "the candidate keys change" not in step(9)
+
+
+def test_carried_and_leftover_take_no_run_dir():
+    text = SKILL.read_text(encoding="utf-8")
+    for line in text.splitlines():
+        if "collect_results.py carried" in line or "collect_results.py leftover" in line:
+            assert "--run-dir" not in line
+
+
+def test_the_method_template_states_what_check_enforces():
+    prompts = PROMPTS.read_text(encoding="utf-8")
+    assert "Every verdict other than NO_CLAIM needs non-empty" in prompts
+    assert "either one NO_CLAIM row or one or more other rows, never both" in prompts

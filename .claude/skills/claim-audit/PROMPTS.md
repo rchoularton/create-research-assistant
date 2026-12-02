@@ -148,7 +148,8 @@ Write {RESULT_FILE} as JSON Lines, one object per row:
 {"index": <the sentence index>, "claim": "<the procedure asserted>", "verdict": "IMPLEMENTED|STALE|NOT_IMPLEMENTED|NO_CLAIM",
  "evidence": "<file:line, or the probe's recorded result with its terms>", "finding_summary": "..."}
 
-For NO_CLAIM, give only index and verdict. STALE and NOT_IMPLEMENTED need a one-line
+For NO_CLAIM, give only index and verdict. Every verdict other than NO_CLAIM needs non-empty
+evidence. A sentence index has either one NO_CLAIM row or one or more other rows, never both. STALE and NOT_IMPLEMENTED need a one-line
 finding_summary; a result without one is rejected. IMPLEMENTED has none. Copy index exactly from
 the shard file. A collector script rejects the whole shard if any sentence index has no row.
 ```

@@ -65,7 +65,7 @@ by section). All state lives under `papers/{id}/audit/`.
 | `scripts/audit/scan_docgen_literals.py` | hand-typed values in document-generation scripts |
 | `scripts/audit/preshard_claims.py` | shard the residual by tier into `agent_shards/` |
 | `scripts/audit/absence_probe.sh` | method claims: IMPLEMENTED, STALE or NOT_IMPLEMENTED |
-| `scripts/audit/collect_results.py` | plan, enumeration check, candidate findings, panel, verdicts, carried findings |
+| `scripts/audit/collect_results.py` | plan, enumeration check, candidate findings, panel, verdicts, carried findings, leftover claims |
 
 ## Steps
 
@@ -183,7 +183,7 @@ Ask each of these as its own message and wait for each answer.
 
 If Step 6 is run again after any agent has written results, the shards are rewritten and the
 old results no longer match them. Before re-sharding, set the old folder aside:
-`mv <run_dir>/agent_results <run_dir>/agent_results_archived_$(date +%Y%m%d-%H%M%S)` (the time keeps a second archive from colliding with the first). Never reuse it.
+the archive name follows `.claude/rules/outputs.md`: `agent_results_archived_<YYYY-MM-DD>`, with a numeric suffix (`_2`, `_3`) if that name already exists. For example, in one command: `cd <run_dir> && n=agent_results_archived_$(date +%F) && b=$n && i=1 && while [ -e "$n" ]; do i=$((i+1)); n="${b}_$i"; done && mv agent_results "$n"`. Never reuse the old folder.
 
 ### Step 7 — Show the dispatch plan and ask once
 
@@ -242,7 +242,7 @@ downgraded to `UNRESOLVED` when either lens still has no valid result.
 
 What must be re-run after a change: a change to verify results, method results or `leads.jsonl`
 means re-running `check` (if results changed), then `candidates`, then the refuters and every
-later stage, because the candidate keys change and old refuter files then match nothing
+later stage. Only a candidate whose content changed gets a new key; for that one, old refuter files match nothing
 (`candidates` warns about them). A change to a refuter file only means re-running `panel` and the
 stages after it.
 
@@ -258,15 +258,21 @@ python3 scripts/audit/ledger.py apply-verifications {id} --file <run_dir>/verifi
 ```
 
 `finalize` writes `findings.jsonl` and `counts.json`. A missing or invalid adjudication is
-`UNRESOLVED`. Refuted findings are recorded too: a later re-raise of the same anchor then warns,
-which is how the ledger tracks the false-finding rate. `UPHELD` becomes `REPORTED` (blocks the
-gate until decided, applied and closed); `REFUTED` is terminal; `UNRESOLVED` becomes `DEFERRED`
-(also blocks the gate).
+`UNRESOLVED`. `apply-findings` makes every panel-backed move itself, with a note naming the run
+and the verdict, so this skill never moves a finding to `UPHELD` by hand. By the finding's state:
+a new finding is raised and goes to `REPORTED` (upheld), `REFUTED` (terminal) or `DEFERRED`
+(unresolved); an open finding that is `RAISED`, `UPHELD`, `APPLIED`, `DEFERRED` or `ORPHANED`
+moves to `REPORTED` when this run's panel upholds it again (a fix that did not hold included);
+a `REPORTED` or `DECIDED` finding, and any finding `ACCEPTED_RISK`, is left alone; a `REFUTED`,
+`CLOSED_VERIFIED` or `CANCELLED` finding that the panel upholds or leaves unresolved is raised
+again and keeps its earlier history and decision, shown as "detected again". The command prints
+every finding it left alone. `REPORTED` and `DEFERRED` block the gate. `ACCEPTED_RISK` with a
+dated decision is how an author stops a known finding returning.
 
 ### Step 11 — Clear what abandoned runs left behind
 
 ```bash
-python3 scripts/audit/collect_results.py leftover --paper {id} --run <run> --run-dir <run_dir>
+python3 scripts/audit/collect_results.py leftover --paper {id} --run <run>
 ```
 
 It lists ledger claims that are still `EXTRACTED` and are not in this run's `claims.jsonl`: the
@@ -283,26 +289,34 @@ On no, leave them and say the gate will fail on coverage until they are cleared.
 ### Step 12 — Carried findings
 
 ```bash
-python3 scripts/audit/collect_results.py carried --paper {id} --run <run> --run-dir <run_dir>
+python3 scripts/audit/collect_results.py carried --paper {id} --run <run>
 ```
 
-For every open finding from an earlier run it prints the facts (state, summary, sources, whether
-its anchor is in this run's claims or sentences, the claim states and method rows at the anchor,
-the candidates at the anchor and their verdicts) and exactly one word. Present each finding to
-the author **one at a time** with those facts, say plainly what was and was not re-checked, and
-transition only on their decision:
+It exits 1 if this run's candidates, findings or method files are missing: do not continue
+without them. For every open finding from an earlier run it prints the facts (state, summary,
+sources, whether its anchor is in this run's claims or sentences, the claim states and method
+rows at the anchor, the candidates at the anchor and their verdicts, this run's verdict for the
+same finding, and any different finding this run raised at the anchor) and one of three words.
+Present each finding to the author **one at a time** with those facts, say plainly what was and
+was not re-checked, and transition only on their decision:
 
 - `ELIGIBLE_TO_CLOSE`: the fix is recorded, this run re-checked every claim and method sentence
-  at the anchor, and nothing was raised there. The author may choose `CLOSED_VERIFIED`.
-- `REOPEN`: this run upheld a finding at the anchor. Move the carried finding `APPLIED` to
-  `UPHELD`, then `UPHELD` to `REPORTED` (two transitions); it then enters the walk.
-- `ANCHOR_ABSENT`: the text is gone. Move it to `ORPHANED` with `ledger.py transition`, then the
-  author chooses `CANCELLED` or `CLOSED_VERIFIED`. Do not offer `UPHELD`.
-- `KEEP_OPEN`: nothing is proposed. The reason is printed. A finding that came from a scanner or
+  at the anchor, and nothing was raised there. The author may choose `CLOSED_VERIFIED`. Nothing
+  else may close a carried finding.
+- `ANCHOR_ABSENT`: the sentence or cell is no longer in the manuscript. That does not show the
+  defect is gone: if it persists elsewhere, this run has its own finding for it. If the finding
+  is not already `ORPHANED`, transition it to `ORPHANED` with `ledger.py transition`. Then, if the
+  author agrees, `CANCELLED` with a note that the anchor left the manuscript in this run. Never
+  `CLOSED_VERIFIED` and never `UPHELD` on this path. If the author does not decide, it stays
+  `ORPHANED` and blocks the gate.
+- `KEEP_OPEN`: nothing is proposed. The reason is printed. A finding from a scanner or
   re-execution lead stays open until that step is repeated and the lead compared; this audit did
-  not do that.
+  not do that. An `ORPHANED` finding whose anchor is present and which this run did not detect
+  again stays open; the author may cancel it.
 
-The stage never proposes a ledger state and never infers a defect from a disputed claim.
+If this run's panel upheld a carried finding, `apply-findings` has already moved it to `REPORTED`
+(Step 10); it enters the walk like any other. This step never moves a finding to `UPHELD`. It
+never proposes a ledger state and never infers a defect from a disputed claim.
 
 ### Step 13 — Residual risk
 
@@ -345,9 +359,13 @@ python3 scripts/audit/ledger.py transition {id} --finding F-... --to ACCEPTED_RI
 This skill never edits the manuscript. Draft the change as before and after text for the author
 to apply (a Word prompt follows the Word rules in `one-at-a-time.md`). `CLOSED_VERIFIED` needs
 the fix applied and re-verified: run `/claim-audit` again on the revised file, then use Step 12.
-A `DEFERRED` finding is an open question, not a finding the panel upheld. If the author decides
-to act on it, move it `DEFERRED` to `REPORTED` with `--note "author decision on an open question;
-not upheld by the panel"`; otherwise `CANCELLED`. Only the panel sets `UPHELD`.
+A `DEFERRED` finding is one the panel did **not** uphold: an open question. (A finding this run's
+panel upheld is already `REPORTED`; the note below is never put on it.) If the author decides to
+act on a `DEFERRED` finding, move it to `REPORTED` with `--note "author decision on an open
+question; not upheld by the panel"`; otherwise `CANCELLED`. Only the panel sets `UPHELD`, and the
+ledger does it. A cancelled or closed finding that the panel upholds again comes back as
+`REPORTED` with its earlier decision shown; `ACCEPTED_RISK` with a dated decision is the way to
+stop a known finding returning.
 
 ### Step 15 — The submission gate (`--gate`, or before submitting)
 

@@ -169,13 +169,13 @@ class Audit:
 
     def carried(self):
         r = tool("collect_results.py", "carried", "--paper", PAPER, "--run", self.run,
-                 "--run-dir", self.run_dir, "--repo-root", self.root)
+                 "--repo-root", self.root)
         assert r.returncode == 0, r.stderr
         return r.stdout
 
     def leftover(self):
         r = tool("collect_results.py", "leftover", "--paper", PAPER, "--run", self.run,
-                 "--run-dir", self.run_dir, "--repo-root", self.root)
+                 "--repo-root", self.root)
         assert r.returncode == 0, r.stderr
         return r.stdout
 
@@ -187,3 +187,7 @@ class Audit:
         for st in states:
             r = self.ledger("transition", PAPER, "--finding", fid, "--to", st)
             assert r.returncode == 0, r.stderr
+
+    def events(self):
+        p = self.root / "papers" / PAPER / "audit" / "ledger.jsonl"
+        return [json.loads(l) for l in p.read_text(encoding="utf-8").split("\n") if l.strip()]

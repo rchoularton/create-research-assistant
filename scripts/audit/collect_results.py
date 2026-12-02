@@ -56,9 +56,10 @@ can never be picked up.
               an earlier run it prints the facts (state, summary, sources, whether
               the anchor is present, the claim states and method rows at the
               anchor, the candidates at the anchor and their verdicts) and exactly
-              one of ANCHOR_ABSENT, REOPEN, ELIGIBLE_TO_CLOSE or KEEP_OPEN, by
+              one of ANCHOR_ABSENT, ELIGIBLE_TO_CLOSE or KEEP_OPEN, by
               fixed rules. It never proposes a ledger state and never infers UPHELD.
-              Takes --paper, --run and --run-dir.
+              Takes --paper and --run; the run folder is derived from them. Exits 1
+              if this run's candidates, findings or method files are missing.
 
   leftover    Read-only. Lists ledger claims that are still EXTRACTED and are not in
               this run's claims.jsonl: what an abandoned or declined run leaves
@@ -92,8 +93,8 @@ Usage:
     python3 scripts/audit/collect_results.py candidates --run-dir RUN_DIR
     python3 scripts/audit/collect_results.py panel      --run-dir RUN_DIR
     python3 scripts/audit/collect_results.py finalize   --run-dir RUN_DIR
-    python3 scripts/audit/collect_results.py carried    --paper ID --run RUN --run-dir RUN_DIR [--repo-root DIR]
-    python3 scripts/audit/collect_results.py leftover   --paper ID --run RUN --run-dir RUN_DIR [--repo-root DIR]
+    python3 scripts/audit/collect_results.py carried    --paper ID --run RUN [--repo-root DIR]
+    python3 scripts/audit/collect_results.py leftover   --paper ID --run RUN [--repo-root DIR]
 
 Exit codes: 0 success, 1 validation failure, 2 usage error.
 """
@@ -605,6 +606,12 @@ def build_candidates(run_dir: Path) -> list[dict]:
     for ld in leads:
         add(ld["anchor_id"], ld["summary"].strip(), f"lead:{ld['origin']}", "",
             ld["evidence"].strip(), ld["texts"])
+    # Order carries no meaning, so sort: reordering the inputs must not change a key.
+    for c in merged.values():
+        c["sources"].sort()
+        c["claim_ids"].sort()
+        c["evidence"].sort()
+        c["claims"].sort(key=lambda t: json.dumps(t, sort_keys=True))
     return [{"key": content_key(c), **c} for c in merged.values()]
 
 
@@ -805,24 +812,35 @@ def earlier_sources(paper: str, run: str, repo_root: Path | None) -> dict[str, s
     return out
 
 
-def cmd_carried(paper: str, run: str, run_dir: Path, repo_root: Path | None) -> int:
+def run_folder(paper: str, run: str, repo_root: Path | None) -> Path:
+    """The folder of this run for this paper, derived, never taken from the caller."""
     st = L.load_state(paper, repo_root)
     if not any(r["run_id"] == run for r in st.runs):
         raise Invalid(f"no run {run!r} in the ledger for {paper!r}")
+    d = L.audit_dir(paper, repo_root) / "runs" / run
+    if not d.is_dir():
+        raise Invalid(f"the folder of run {run!r} for {paper!r} does not exist: {d}")
+    return d
+
+
+def cmd_carried(paper: str, run: str, repo_root: Path | None) -> int:
+    run_dir = run_folder(paper, run, repo_root)
+    st = L.load_state(paper, repo_root)
+    carried = [f for f in st.open_findings() if f.run_id != run]
+    if not carried:
+        print("no findings carried in from earlier runs")
+        return 0
+    # Fail closed: a missing file would otherwise read as "nothing was raised here".
     claims_file = _read_all(run_dir, "claims.jsonl")
+    cands = _read_all(run_dir, "candidates.jsonl")
+    findings = _read_all(run_dir, "findings.jsonl")
+    methods = _read_all(run_dir, "method_claims.jsonl")
     sentences = _read_all(run_dir, "sentences_for_model.jsonl", required=False)
-    methods = _read_all(run_dir, "method_claims.jsonl", required=False)
-    cands = _read_all(run_dir, "candidates.jsonl", required=False)
-    findings = _read_all(run_dir, "findings.jsonl", required=False)
     verdict_of = {f.get("key"): f.get("verdict") for f in findings}
     sources = earlier_sources(paper, run, repo_root)
     claim_anchors = {c.get("anchor_id") for c in claims_file}
     sent_anchors = {s.get("anchor_id") for s in sentences}
 
-    carried = [f for f in st.open_findings() if f.run_id != run]
-    if not carried:
-        print("no findings carried in from earlier runs")
-        return 0
     for f in carried:
         a = f.anchor_id
         present = a in claim_anchors or a in sent_anchors
@@ -833,7 +851,9 @@ def cmd_carried(paper: str, run: str, run_dir: Path, repo_root: Path | None) -> 
         method_rows = [(m["index"], m["verdict"]) for m in methods if m.get("anchor_id") == a]
         cand_rows = [(c["key"], c["summary"], verdict_of.get(c["key"], "no verdict"))
                      for c in cands if c.get("anchor_id") == a]
-        upheld_here = [x for x in findings if x.get("anchor_id") == a and x.get("verdict") == "UPHELD"]
+        here = [x for x in findings if x.get("anchor_id") == a]
+        same = [x for x in here if ledger_finding_id(x["anchor_id"], x.get("summary", "")) == f.finding_id]
+        other = [x for x in here if x not in same and x.get("verdict") in ("UPHELD", "UNRESOLVED")]
 
         print(f.finding_id)
         print(f"  state: {f.state}")
@@ -848,16 +868,22 @@ def cmd_carried(paper: str, run: str, run_dir: Path, repo_root: Path | None) -> 
               + (f" (sentences: {sent_idx})" if sent_idx else ""))
         print("  candidates at the anchor in this run: "
               + ("; ".join(f"{k} -> {v}" for k, _, v in cand_rows) or "none"))
+        for x in same:
+            print(f"  this run's panel verdict for this same finding: {x.get('verdict')} "
+                  f"(the ledger already applied it; the state above is the result)")
+        for x in other:
+            print(f"  this run raised a different finding at this anchor: "
+                  f"{ledger_finding_id(x['anchor_id'], x['summary'])} {x.get('verdict')}: {x['summary']}")
 
-        # exactly one of four words, by these rules only
+        # exactly one of three words, by these rules only
         if not present:
             word, why = "ANCHOR_ABSENT", ""
-        elif f.state == "APPLIED" and upheld_here:
-            word, why = "REOPEN", f" this run upheld {upheld_here[0].get('key')}: {upheld_here[0].get('summary')}"
         else:
             reasons = []
             if f.state != "APPLIED":
-                reasons.append(f"the finding is {f.state}, not APPLIED, so no fix is recorded")
+                reasons.append(f"the finding is {f.state}, not APPLIED, so no fix is recorded"
+                               + ("; it is orphaned and this run did not detect it again, "
+                                  "so the author may cancel it" if f.state == "ORPHANED" and not same else ""))
             if not srcs:
                 reasons.append("its sources are unknown, so what to re-check is unknown")
             if any(x.startswith("lead") for x in srcs):
@@ -866,6 +892,9 @@ def cmd_carried(paper: str, run: str, run_dir: Path, repo_root: Path | None) -> 
             if cand_rows:
                 reasons.append("this run has a candidate at the anchor (" +
                                ", ".join(v for _, _, v in cand_rows) + ")")
+            for x in other:
+                reasons.append(f"this run raised a different finding at the anchor "
+                               f"({x.get('verdict')}: {x['summary']})")
             bad = [f"{c}={s}" for c, s in claim_rows if s not in COVERED_OK]
             if bad:
                 reasons.append("claims not verified: " + ", ".join(bad))
@@ -883,10 +912,9 @@ def cmd_carried(paper: str, run: str, run_dir: Path, repo_root: Path | None) -> 
     return 0
 
 
-def cmd_leftover(paper: str, run: str, run_dir: Path, repo_root: Path | None) -> int:
+def cmd_leftover(paper: str, run: str, repo_root: Path | None) -> int:
+    run_dir = run_folder(paper, run, repo_root)
     st = L.load_state(paper, repo_root)
-    if not any(r["run_id"] == run for r in st.runs):
-        raise Invalid(f"no run {run!r} in the ledger for {paper!r}")
     current = {c.get("claim_id") for c in _read_all(run_dir, "claims.jsonl")}
     left = sorted((c for c in st.claims.values() if c.state == "EXTRACTED" and c.claim_id not in current),
                   key=lambda c: c.claim_id)
@@ -912,17 +940,16 @@ def main(argv: list[str] | None = None) -> int:
         p = sub.add_parser(name)
         p.add_argument("--paper", required=True)
         p.add_argument("--run", required=True)
-        p.add_argument("--run-dir", type=Path, required=True)
         p.add_argument("--repo-root", type=Path, default=None)
     args = ap.parse_args(argv)
     try:
+        if args.cmd == "carried":
+            return cmd_carried(args.paper, args.run, args.repo_root)
+        if args.cmd == "leftover":
+            return cmd_leftover(args.paper, args.run, args.repo_root)
         if not args.run_dir.is_dir():
             print(f"error: --run-dir {args.run_dir} is not a directory", file=sys.stderr)
             return 2
-        if args.cmd == "carried":
-            return cmd_carried(args.paper, args.run, args.run_dir, args.repo_root)
-        if args.cmd == "leftover":
-            return cmd_leftover(args.paper, args.run, args.run_dir, args.repo_root)
         return {"plan": cmd_plan, "check": cmd_check, "candidates": cmd_candidates,
                 "panel": cmd_panel, "finalize": cmd_finalize}[args.cmd](args.run_dir)
     except Invalid as e:

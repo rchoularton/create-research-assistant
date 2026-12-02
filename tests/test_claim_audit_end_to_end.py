@@ -113,8 +113,7 @@ def test_the_gate_fails_on_an_abandoned_run_until_leftover_claims_are_superseded
 
 
 def test_leftover_for_an_unknown_run_exits_1(audit):
-    r = tool("collect_results.py", "leftover", "--paper", PAPER, "--run", "nope",
-             "--run-dir", audit.run_dir, "--repo-root", audit.root)
+    r = tool("collect_results.py", "leftover", "--paper", PAPER, "--run", "nope", "--repo-root", audit.root)
     assert r.returncode == 1
 
 
@@ -213,20 +212,129 @@ def test_anchor_absent(tmp_path):
     assert result_of(b.carried(), fid) == "ANCHOR_ABSENT"
 
 
-def test_reopen_names_the_upheld_finding_and_the_open_finding_is_not_reset(tmp_path):
+def test_the_same_finding_upheld_again_has_already_moved_and_is_kept_open(tmp_path):
     a, fid = applied_finding_run(tmp_path)
     b = second_run(a, duration="14.2")                       # the manuscript was not corrected
     b.write_agent_results()
     b.collect("check")
-    key = b.panel(a=False, b=False)
+    b.panel(a=False, b=False)
     b.collect("finalize")
     r = b.ledger("apply-findings", PAPER, "--run", b.run, "--file", b.run_dir / "findings.jsonl")
-    assert "left unchanged 1" in r.stdout and "unchanged" in r.stdout
+    assert f"{fid}: was applied before; moved by this run's panel verdict UPHELD" in r.stdout
+    assert "left unchanged 0" in r.stdout
     assert b.ledger("apply-verifications", PAPER, "--file", b.run_dir / "verifications.jsonl").returncode == 0
-    line = result_of(b.carried(), fid)
-    assert line.startswith("REOPEN") and key in line
+    # the ledger did it, by legal transitions, with a note naming the run and the verdict
+    notes = [e["note"] for e in b.events() if e["event"] == "finding.state" and e["finding_id"] == fid][-2:]
+    assert all(b.run in n and "panel verdict UPHELD" in n for n in notes)
+    out = b.carried()
+    line = result_of(out, fid)
+    assert "state: REPORTED" in out and line.startswith("KEEP_OPEN") and "not APPLIED" in line
+    assert "this run's panel verdict for this same finding: UPHELD" in out
+    assert "REOPEN" not in out
 
 
+def test_a_different_upheld_finding_at_the_same_anchor_leaves_an_applied_one_applied_and_is_named(tmp_path):
+    a, fid = applied_finding_run(tmp_path)
+    b = second_run(a)
+    b.write_agent_results(disputed_value="14.1", note=" (a different finding)")
+    b.collect("check")
+    b.panel(a=False, b=False)
+    b.ingest()
+    out = b.carried()
+    other = [l for l in out.splitlines() if "raised a different finding at this anchor" in l]
+    assert other and "UPHELD" in other[0] and "a different finding" in other[0]
+    assert "state: APPLIED" in out
+    assert result_of(out, fid).startswith("KEEP_OPEN") and "different finding at the anchor" in result_of(out, fid)
+
+
+def test_an_orphaned_finding_detected_again_and_upheld_is_moved_by_the_ledger(tmp_path):
+    a, fid = applied_finding_run(tmp_path)
+    a.advance(fid, "ORPHANED")
+    b = second_run(a, duration="14.2")
+    b.write_agent_results()
+    b.collect("check")
+    b.panel(a=False, b=False)
+    b.ingest()
+    out = b.carried()
+    assert "state: REPORTED" in out and "this run's panel verdict for this same finding: UPHELD" in out
+    assert result_of(out, fid).startswith("KEEP_OPEN")
+
+
+def test_anchor_absent_follows_orphaned_to_cancelled_and_the_gate_then_passes(tmp_path):
+    a, fid = applied_finding_run(tmp_path)
+    b = second_run(a, sentences=["We enrolled 312.5 people across the study.",
+                                 "We used a permutation test to compare groups."])
+    clean_second_run(b)
+    assert result_of(b.carried(), fid) == "ANCHOR_ABSENT"
+    # undecided: the finding stays open and blocks the gate
+    b.advance(fid, "ORPHANED")
+    gate = b.ledger("gate", PAPER, "--submit-docx", b.docx, "--json")
+    assert [c["check"] for c in json.loads(gate.stdout)["checks"] if not c["pass"]] == ["no_open_findings"]
+    # with the author's agreement: CANCELLED with a note; CLOSED_VERIFIED and UPHELD are not on this path
+    r = b.ledger("transition", PAPER, "--finding", fid, "--to", "CANCELLED",
+                 "--note", f"the anchor left the manuscript in run {b.run}")
+    assert r.returncode == 0, r.stderr
+    assert b.ledger("gate", PAPER, "--submit-docx", b.docx).returncode == 0
+
+
+def test_an_already_orphaned_finding_goes_straight_to_cancelled(tmp_path):
+    a, fid = applied_finding_run(tmp_path)
+    a.advance(fid, "ORPHANED")
+    b = second_run(a, sentences=["We used a permutation test to compare groups."], name="gone.docx")
+    clean_second_run(b)
+    assert "state: ORPHANED" in b.carried() and result_of(b.carried(), fid) == "ANCHOR_ABSENT"
+    assert b.ledger("transition", PAPER, "--finding", fid, "--to", "CANCELLED").returncode == 0
+
+
+def test_carried_fails_closed_when_this_runs_findings_or_candidates_are_missing(tmp_path):
+    a, fid = applied_finding_run(tmp_path)
+    b = second_run(a)
+    clean_second_run(b)
+    assert b.carried()
+    b.collect("check")                         # re-running check clears candidates.jsonl and findings.jsonl
+    r = tool("collect_results.py", "carried", "--paper", PAPER, "--run", b.run, "--repo-root", b.root)
+    assert r.returncode == 1 and "candidates.jsonl" in r.stderr and "ELIGIBLE_TO_CLOSE" not in r.stdout
+
+
+def test_an_upheld_lead_at_the_anchor_is_never_missed_by_carried(tmp_path):
+    a, fid = applied_finding_run(tmp_path)
+    b = second_run(a)
+    b.write_agent_results(disputed_value=None)
+    b.collect("check")
+    b.write_leads([{"anchor_id": a.anchor_of("median duration"), "summary": "a lead", "evidence": "d",
+                    "origin": "reexec"}])
+    b.panel(a=False, b=False)
+    b.ingest()
+    out = b.carried()
+    assert result_of(out, fid).startswith("KEEP_OPEN") and "candidate at the anchor (UPHELD)" in out
+
+
+def test_carried_and_leftover_derive_the_run_folder_and_refuse_a_missing_one(tmp_path):
+    a, fid = applied_finding_run(tmp_path)
+    b = second_run(a)
+    clean_second_run(b)
+    import shutil
+    shutil.rmtree(b.run_dir)
+    for stage in ("carried", "leftover"):
+        r = tool("collect_results.py", stage, "--paper", PAPER, "--run", b.run, "--repo-root", b.root)
+        assert r.returncode == 1 and "does not exist" in r.stderr
+    r = tool("collect_results.py", "carried", "--paper", PAPER, "--run", b.run, "--run-dir", "x", "--repo-root", b.root)
+    assert r.returncode == 2                     # the flag is gone: the folder is never taken from the caller
+
+
+def test_sources_are_combined_across_several_earlier_runs(tmp_path):
+    root = tmp_path / "proj"
+    runs = root / "papers" / PAPER / "audit" / "runs"
+    fid = C.ledger_finding_id("A1", "same summary")
+    for name, srcs in (("2026-01-01_v1", ["verify"]), ("2026-01-02_v1", ["lead:scanner"]),
+                       ("2026-01-03_v1", ["method", "verify"])):
+        jl(runs / name / "findings.jsonl", [{"anchor_id": "A1", "summary": "same summary",
+                                              "verdict": "UPHELD", "sources": srcs}])
+    jl(runs / "2026-01-04_v1" / "findings.jsonl", [{"anchor_id": "A1", "summary": "same summary",
+                                                     "verdict": "UPHELD", "sources": ["other"]}])   # the current run
+    jl(runs / "2026-01-00_v1" / "findings.jsonl", [{"anchor_id": "A1", "summary": "same summary"}])  # no sources
+    got = C.earlier_sources(PAPER, "2026-01-04_v1", root)
+    assert got == {fid: {"verify", "lead:scanner", "method"}}
 def test_a_claim_that_is_unreachable_withholds_eligibility(tmp_path):
     a, fid = applied_finding_run(tmp_path)
     b = second_run(a)
@@ -329,8 +437,7 @@ def test_an_orphaned_finding_whose_anchor_is_back_stays_open_and_one_whose_ancho
 
 
 def test_carried_with_nothing_to_carry(audit):
-    r = tool("collect_results.py", "carried", "--paper", PAPER, "--run", audit.run,
-             "--run-dir", audit.run_dir, "--repo-root", audit.root)
+    r = tool("collect_results.py", "carried", "--paper", PAPER, "--run", audit.run, "--repo-root", audit.root)
     assert r.returncode == 0 and "no findings carried" in r.stdout
     assert tool("collect_results.py", "carried", "--paper", PAPER, "--run", "nope",
-                "--run-dir", audit.run_dir, "--repo-root", audit.root).returncode == 1
+                "--repo-root", audit.root).returncode == 1

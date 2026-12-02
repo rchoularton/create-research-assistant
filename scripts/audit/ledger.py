@@ -212,6 +212,10 @@ class Finding:
     decision: str = ""
     decided_on: str = ""
     prior_refutation: bool = False
+    # A finding raised again after it already existed keeps what came before:
+    # one entry per earlier pass ({ended_in, run_id, history, decision, decided_on}).
+    prior_passes: list = field(default_factory=list)
+    reraised_from: str = ""     # the state the previous pass ended in
 
 
 @dataclass
@@ -286,11 +290,18 @@ def fold_events(paper_id: str, events: list[dict]) -> LedgerState:
                 c.method = ev.get("method", "")
                 c.evidence = ev.get("evidence", "")
         elif kind == "finding.raised":
+            old = st.findings.get(ev["finding_id"])
+            prior = list(old.prior_passes) if old else []
+            if old:
+                prior.append({"ended_in": old.state, "run_id": old.run_id,
+                              "history": old.history, "decision": old.decision,
+                              "decided_on": old.decided_on})
             st.findings[ev["finding_id"]] = Finding(
                 finding_id=ev["finding_id"], anchor_id=ev["anchor_id"],
                 summary=ev.get("summary", ""), detail=ev.get("detail", ""),
                 run_id=ev.get("run_id", ""),
                 prior_refutation=ev.get("prior_refutation", False),
+                prior_passes=prior, reraised_from=old.state if old else "",
             )
         elif kind == "finding.state":
             f = st.findings.get(ev["finding_id"])
@@ -407,41 +418,57 @@ _VERDICT_PATH = {
 }
 
 
+_RERAISE_FROM = ("REFUTED", "CLOSED_VERIFIED", "CANCELLED")   # terminal: raise the finding afresh
+# open states a new UPHELD verdict moves forward with legal transitions
+_UPHOLD_MOVES = {"RAISED": ["UPHELD", "REPORTED"], "UPHELD": ["REPORTED"],
+                 "APPLIED": ["UPHELD", "REPORTED"], "DEFERRED": ["UPHELD", "REPORTED"],
+                 "ORPHANED": ["UPHELD", "REPORTED"]}
+
+
 def apply_finding_checked(paper_id: str, anchor: str, summary: str, verdict: str,
                           run_id: str = "", detail: str = "",
                           repo_root: Optional[Path] = None) -> tuple[str, Optional[str], str]:
-    """Apply a panel verdict to the finding it names, respecting the finding's
-    existing state. Returns (finding_id, unchanged_state, note).
+    """Apply a panel verdict to the finding it names, by the finding's existing
+    state. Returns (finding_id, unchanged_state, note): unchanged_state is the
+    existing state when the finding was left alone (no event appended), else None;
+    note says what it was before when the verdict changed an existing finding.
 
-    unchanged_state is None when events were appended, else the existing state
-    the finding was left in (no event is appended). By existing state:
-      none                     apply
-      REFUTED                  a new REFUTED leaves it; UPHELD/UNRESOLVED apply
-      CLOSED_VERIFIED/CANCELLED  a new REFUTED leaves it; UPHELD/UNRESOLVED apply
-                               (the defect was detected again; note says so)
-      ACCEPTED_RISK            always left (the author accepted this defect)
-      any open state           always left
+    New verdict UPHELD     none: raise, UPHELD, REPORTED. RAISED: UPHELD, REPORTED.
+                           UPHELD: REPORTED. APPLIED / DEFERRED / ORPHANED: UPHELD,
+                           REPORTED. REFUTED / CLOSED_VERIFIED / CANCELLED: raise
+                           again, UPHELD, REPORTED. REPORTED, DECIDED, ACCEPTED_RISK:
+                           left.
+    New verdict UNRESOLVED none or REFUTED / CLOSED_VERIFIED / CANCELLED: raise,
+                           DEFERRED. Every other state: left.
+    New verdict REFUTED    none: raise, REFUTED. Every other state: left.
+    Every transition carries a note naming the run and the panel verdict.
     """
     verdict = verdict.upper()
     if verdict not in _VERDICT_PATH:
         raise LedgerError(f"unknown verdict {verdict!r}")
     fid = f"F-{anchor}-{_sha1(summary)[:6]}"
     existing = load_state(paper_id, repo_root).findings.get(fid)
-    note = ""
-    if existing is not None:
-        state = existing.state
-        if state in ("REFUTED", "CLOSED_VERIFIED", "CANCELLED"):
-            if verdict == "REFUTED":
-                return fid, state, note
-            if state != "REFUTED":
-                note = f"was {state.lower().replace('_', ' ')} before"
-        else:   # ACCEPTED_RISK and every open state
-            return fid, state, note
-    fid = raise_finding(paper_id, anchor, summary, run_id, detail, repo_root)
-    for state in _VERDICT_PATH[verdict]:
-        transition_finding(paper_id, fid, state,
-                           note=f"workflow verdict {verdict}", repo_root=repo_root)
-    return fid, None, note
+    state = existing.state if existing else None
+    note = f"run {run_id or '?'}: panel verdict {verdict}"
+    before = f"was {state.lower().replace('_', ' ')} before" if state else ""
+
+    reraise = False
+    moves: list = []
+    if state is None:
+        reraise, moves = True, list(_VERDICT_PATH[verdict])
+    elif verdict == "UPHELD" and state in _RERAISE_FROM:
+        reraise, moves = True, ["UPHELD", "REPORTED"]
+    elif verdict == "UPHELD" and state in _UPHOLD_MOVES:
+        moves = _UPHOLD_MOVES[state]
+    elif verdict == "UNRESOLVED" and state in _RERAISE_FROM:
+        reraise, moves = True, ["DEFERRED"]
+    else:
+        return fid, state, ""
+    if reraise:
+        raise_finding(paper_id, anchor, summary, run_id, detail, repo_root)
+    for to in moves:
+        transition_finding(paper_id, fid, to, note=note, repo_root=repo_root)
+    return fid, None, before
 
 
 def apply_finding(paper_id: str, anchor: str, summary: str, verdict: str,
@@ -548,6 +575,22 @@ def gate(paper_id: str, submit_docx: Optional[Path] = None,
 # Rendering
 # --------------------------------------------------------------------------- #
 
+def earlier_decision(f) -> str:
+    """The most recent decision recorded in an earlier pass, as text ('' if none)."""
+    for p in reversed(f.prior_passes):
+        if p.get("decision"):
+            return f"{p['decision']} (on {p.get('decided_on') or 'an unrecorded date'})"
+    return ""
+
+
+def detected_again(f) -> str:
+    if not f.reraised_from:
+        return ""
+    d = earlier_decision(f)
+    return (f"detected again after {f.reraised_from}"
+            + (f"; earlier decision: {d}" if d else ""))
+
+
 def render_markdown(paper_id: str, repo_root: Optional[Path] = None) -> str:
     st = load_state(paper_id, repo_root)
     covered, total = st.coverage()
@@ -571,6 +614,13 @@ def render_markdown(paper_id: str, repo_root: Optional[Path] = None) -> str:
         flag = "" if f.state in FINDING_TERMINAL else "  ⟵ OPEN"
         warn = "  ⚠ re-raised after prior refutation" if f.prior_refutation else ""
         lines.append(f"- `{f.finding_id}` [{f.state}] {f.summary}{flag}{warn}")
+        if f.reraised_from:
+            lines.append(f"  - ↻ {detected_again(f)}")
+        for i, p in enumerate(f.prior_passes, 1):
+            moves = " → ".join(h["to"] for h in p["history"]) or "no moves"
+            dec = f'; decision "{p["decision"]}" on {p.get("decided_on") or "?"}' if p.get("decision") else ""
+            lines.append(f"  - earlier pass {i} (run {p.get('run_id') or '?'}): {moves}; "
+                         f"ended {p['ended_in']}{dec}")
     lines.append("")
     lines.append("_Derived from ledger.jsonl — do not hand-edit._")
     return "\n".join(lines) + "\n"
@@ -686,6 +736,10 @@ def main(argv: Optional[list[str]] = None) -> int:
         return 0
 
     if args.cmd == "verify":
+        if not args.claim or args.claim not in load_state(pid, rr).claims:
+            print(f"ERROR: the ledger holds no claim {args.claim!r}; nothing was recorded",
+                  file=sys.stderr)
+            return 2
         append_event(pid, {"event": "claim.verified", "claim_id": args.claim,
                            "state": args.state, "method": args.method,
                            "evidence": args.evidence}, rr)
@@ -693,20 +747,26 @@ def main(argv: Optional[list[str]] = None) -> int:
         return 0
 
     if args.cmd == "apply-verifications":
-        n = 0
+        known = load_state(pid, rr).claims
+        n = unknown = 0
         for line in args.file.read_text(encoding="utf-8").split("\n"):
             line = line.strip()
             if not line:
                 continue
             rec = json.loads(line)
+            if not rec.get("claim_id") or rec["claim_id"] not in known:
+                print(f"  unknown claim {rec.get('claim_id')!r}: not in the ledger, skipped",
+                      file=sys.stderr)
+                unknown += 1
+                continue
             append_event(pid, {"event": "claim.verified",
                                "claim_id": rec["claim_id"],
                                "state": rec["state"],
                                "method": rec.get("method", ""),
                                "evidence": rec.get("evidence", "")}, rr)
             n += 1
-        print(f"applied {n} verifications")
-        return 0
+        print(f"applied {n}, unknown {unknown}")
+        return 1 if unknown else 0
 
     if args.cmd == "apply-findings":
         n = {"UPHELD": 0, "REFUTED": 0, "UNRESOLVED": 0}
@@ -728,7 +788,7 @@ def main(argv: Optional[list[str]] = None) -> int:
                 print(f"  unchanged {fid} [{left}] this run: {verdict}")
                 continue
             if note:
-                print(f"  {fid}: detected again, {note} (this run: {verdict})")
+                print(f"  {fid}: {note}; moved by this run's panel verdict {verdict}")
             n[verdict] += 1
         print(f"applied findings — upheld {n['UPHELD']}, refuted {n['REFUTED']}, "
               f"unresolved {n['UNRESOLVED']}, left unchanged {unchanged}")
@@ -770,7 +830,8 @@ def main(argv: Optional[list[str]] = None) -> int:
               f"{'CLEAN' if clean else 'NOT CLEAN'}")
         print(f"  by method: {method_line}")
         for f in open_f:
-            print(f"  OPEN {f.finding_id} [{f.state}] {f.summary}")
+            again = f" ↻ {detected_again(f)}" if f.reraised_from else ""
+            print(f"  OPEN {f.finding_id} [{f.state}] {f.summary}{again}")
         return 0
 
     if args.cmd == "render":

@@ -747,7 +747,7 @@ def test_verify_and_method_findings_with_the_same_anchor_and_summary_merge(tmp_p
     assert cli(run, "check").returncode == 0
     cli(run, "candidates")
     cands = read_jl(run / "candidates.jsonl")
-    assert len(cands) == 1 and cands[0]["sources"] == ["verify", "method"]
+    assert len(cands) == 1 and cands[0]["sources"] == ["method", "verify"]
 
 
 def test_merged_candidate_has_one_panel_and_one_finalized_row(tmp_path):
@@ -894,7 +894,7 @@ def test_a_lead_merges_with_a_verify_finding_on_the_same_anchor_and_summary(tmp_
     write_leads(run, [{"anchor_id": "A0001", "summary": "same", "evidence": "d", "origin": "scanner"}])
     cli(run, "candidates")
     c = read_jl(run / "candidates.jsonl")
-    assert len(c) == 1 and c[0]["sources"] == ["verify", "lead:scanner"]
+    assert len(c) == 1 and c[0]["sources"] == ["lead:scanner", "verify"]
 
 
 # --- A5: stale files from an earlier pass
@@ -1160,3 +1160,28 @@ def test_no_claim_mixed_with_another_verdict_on_one_index_is_a_validation_failur
     jl(method_file(runm), method_rows(overrides={1: mixed}))
     r = cli(runm, "check")
     assert r.returncode == 1 and "both a NO_CLAIM row and another verdict" in r.stderr and "[1]" in r.stderr
+
+
+def test_reordering_the_merged_inputs_does_not_change_the_key(tmp_path):
+    run = same_anchor_run(tmp_path)
+    cli(run, "candidates")
+    first = read_jl(run / "candidates.jsonl")[0]
+    # the same two disputed claims reported in the opposite order
+    shard = index(run)["verifyShards"][0]
+    jl(res_file(run, shard), [dispute("C0002", "off by 3", "ev two"), dispute("C0001", "off by 3", "ev one")])
+    assert cli(run, "check").returncode == 0
+    cli(run, "candidates")
+    again = read_jl(run / "candidates.jsonl")[0]
+    assert again["key"] == first["key"] and again == first
+    assert again["claim_ids"] == sorted(again["claim_ids"])
+
+
+def test_changed_evidence_changes_the_key(tmp_path):
+    run = same_anchor_run(tmp_path)
+    cli(run, "candidates")
+    first = read_jl(run / "candidates.jsonl")[0]["key"]
+    write_all_ok(run, {"C0001": dispute("C0001", "off by 3", "different"),
+                       "C0002": dispute("C0002", "off by 3", "ev two")})
+    assert cli(run, "check").returncode == 0
+    cli(run, "candidates")
+    assert read_jl(run / "candidates.jsonl")[0]["key"] != first

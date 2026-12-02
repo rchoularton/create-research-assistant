@@ -82,13 +82,24 @@ still missing, an adjudicator can refute the finding or leave it open, but it ca
 
 **Carried findings.** Findings still open from an earlier run are listed after the ledger is
 updated, each with the facts this run established (claim states and method rows at its anchor,
-any candidate raised there) and one word by fixed rules. `ELIGIBLE_TO_CLOSE` requires that a fix
-is recorded, the finding's sources are known and include no lead, every claim and method sentence
-at the anchor was re-checked and passed, and nothing was raised there. `REOPEN` means this run
-upheld a finding at the same anchor. `ANCHOR_ABSENT` means the text is gone. Everything else is
-`KEEP_OPEN` with the reason; a finding that came from a scanner or re-execution lead stays open
-until that step is repeated, because this audit did not compare it. Nothing moves without your
-decision.
+any candidate raised there, this run's verdict for the same finding, any different finding raised
+at the anchor) and one of three words by fixed rules. `ELIGIBLE_TO_CLOSE` requires that a fix is
+recorded, the finding's sources are known and include no lead, every claim and method sentence at
+the anchor was re-checked and passed, and nothing was raised there; it is the only way a carried
+finding reaches `CLOSED_VERIFIED`, and only on your decision. `ANCHOR_ABSENT` means the text is
+gone, which does not show the defect is gone: the finding goes to `ORPHANED` and, if you agree, to
+`CANCELLED` with a note; if you do not decide it stays orphaned and blocks the gate. Everything
+else is `KEEP_OPEN` with the reason; a finding that came from a scanner or re-execution lead
+stays open until that step is repeated, because this audit did not compare it. If this run's panel
+upheld a carried finding, the ledger has already moved it to `REPORTED`. The stage refuses to run
+if this run's candidates or findings are missing.
+
+**Findings that come back.** `apply-findings` moves a finding by its state. A finding already
+`REPORTED`, `DECIDED` or `ACCEPTED_RISK` is left alone. An open one that the panel upholds again
+(including an applied fix that did not hold) moves to `REPORTED`. A refuted, closed or cancelled
+one that the panel upholds or leaves unresolved is raised again, keeps its earlier history and
+decision, and is marked detected again, with that decision shown in the ledger view.
+`ACCEPTED_RISK` with a dated decision is the way to stop a known finding returning.
 
 **Abandoned runs.** A run is never resumed. The ledger counts claims from every run and the gate
 reads the latest run, so a declined or interrupted run leaves claims that stay unverified, and
