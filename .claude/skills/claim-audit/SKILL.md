@@ -130,7 +130,10 @@ unmeasurable.
 ### Step 5 — Re-execute the pipeline, conditionally
 
 Skip with `--no-reexec`. Otherwise **ask the user** whether to re-run the pipeline now; they may
-decline. The report says whether this step ran and why. If it runs:
+decline. The report says whether this step ran and why. Either way, record it: write
+`<run_dir>/steps_run.json` as `{"reexec": true}` or `{"reexec": false}` (Step 6 adds the scanner
+entry; always write the whole file with both entries). `carried` reads this file in Step 12. If it
+runs:
 
 1. Read `.claude/skills/gold-standard/SKILL.md` and `.claude/rules/gold-standard.md`.
 2. Hash the frozen gold-standard outputs before anything runs:
@@ -175,7 +178,9 @@ Ask each of these as its own message and wait for each answer.
    that exist become `VERIFIED_RECOMPUTED`. Small integers are never auto-matched, so a large
    residual is expected. Everything auto-verified is in the ledger and counts toward coverage.
 3. **Document-generation scripts.** Ask which folders hold the scripts that write the manuscript,
-   then `python3 scripts/audit/scan_docgen_literals.py <those folders> --json`. A hit that matches
+   then `python3 scripts/audit/scan_docgen_literals.py <those folders> --json`, and set the
+   `scanner` entry in `<run_dir>/steps_run.json` to `true` (or `false` if there are no such scripts
+   and the scan was skipped), keeping the `reexec` entry. A hit that matches
    a manuscript claim becomes a lead (Step 5). A hit that matches none goes in `RESIDUAL_RISK.md`.
 4. **Code folders.** Ask which folders hold the paper's analysis code. They become `{CORPUS_DIRS}`
    in the method prompts and the `--corpus` flags of the absence probe. Do not assume a default.
@@ -183,7 +188,7 @@ Ask each of these as its own message and wait for each answer.
 
 If Step 6 is run again after any agent has written results, the shards are rewritten and the
 old results no longer match them. Before re-sharding, set the old folder aside:
-the archive name follows `.claude/rules/outputs.md`: `agent_results_archived_<YYYY-MM-DD>`, with a numeric suffix (`_2`, `_3`) if that name already exists. For example, in one command: `cd <run_dir> && n=agent_results_archived_$(date +%F) && b=$n && i=1 && while [ -e "$n" ]; do i=$((i+1)); n="${b}_$i"; done && mv agent_results "$n"`. Never reuse the old folder.
+the archive name follows `.claude/rules/outputs.md`: `agent_results_archived_<YYYY-MM-DD>`, with a numeric suffix (`_2`, `_3`) if that name already exists. Use a subshell so the directory change does not carry to the next command: `(cd <run_dir> && n=agent_results_archived_$(date +%F) && b=$n && i=1 && while [ -e "$n" ]; do i=$((i+1)); n="${b}_$i"; done && mv agent_results "$n")`. Never reuse the old folder.
 
 ### Step 7 — Show the dispatch plan and ask once
 
@@ -300,19 +305,23 @@ same finding, and any different finding this run raised at the anchor) and one o
 Present each finding to the author **one at a time** with those facts, say plainly what was and
 was not re-checked, and transition only on their decision:
 
-- `ELIGIBLE_TO_CLOSE`: the fix is recorded, this run re-checked every claim and method sentence
-  at the anchor, and nothing was raised there. The author may choose `CLOSED_VERIFIED`. Nothing
-  else may close a carried finding.
+- `ELIGIBLE_TO_CLOSE`: the finding was marked `APPLIED` **before this run started**, so the
+  manuscript frozen in this run already contains the fix (a finding marked `APPLIED` during this run
+  is `KEEP_OPEN`: audit the revised manuscript in a new run). This run also re-checked every claim
+  and method sentence at the anchor, nothing was raised there, and, if the finding came from a
+  scanner or re-execution lead, that step was repeated in this run according to `steps_run.json`.
+  The author may choose `CLOSED_VERIFIED`. Nothing else may close a carried finding.
 - `ANCHOR_ABSENT`: the sentence or cell is no longer in the manuscript. That does not show the
   defect is gone: if it persists elsewhere, this run has its own finding for it. If the finding
   is not already `ORPHANED`, transition it to `ORPHANED` with `ledger.py transition`. Then, if the
   author agrees, `CANCELLED` with a note that the anchor left the manuscript in this run. Never
   `CLOSED_VERIFIED` and never `UPHELD` on this path. If the author does not decide, it stays
   `ORPHANED` and blocks the gate.
-- `KEEP_OPEN`: nothing is proposed. The reason is printed. A finding from a scanner or
-  re-execution lead stays open until that step is repeated and the lead compared; this audit did
-  not do that. An `ORPHANED` finding whose anchor is present and which this run did not detect
-  again stays open; the author may cancel it.
+- `KEEP_OPEN`: nothing is proposed. The reason is printed, naming the lead step to repeat where
+  that is the cause. An `ORPHANED` finding whose anchor is present and which this run did not
+  detect again stays open; the author may cancel it. An `APPLIED` finding that stays `KEEP_OPEN`
+  can be accepted as a risk (`ACCEPTED_RISK`) by the author, with a decision saying the fix was applied and could
+  not be re-verified (Step 14).
 
 If this run's panel upheld a carried finding, `apply-findings` has already moved it to `REPORTED`
 (Step 10); it enters the walk like any other. This step never moves a finding to `UPHELD`. It
@@ -347,14 +356,34 @@ claims: N | recomputed: N | corroborated: N | unreachable: N | open findings: N
 
 Then walk the open findings **one at a time** (`.claude/rules/one-at-a-time.md`): present one
 finding with its evidence and the refuters' reasons, and wait. Do not batch. Each upheld finding
-is an author decision. The ledger transitions are:
+is an author decision. Record the author's dated decision with `--decision` on `DECIDED`,
+`CANCELLED` and `ACCEPTED_RISK` (they are shown later if the finding comes back), and keep
+`--note` for the mechanics. Each command and the states the ledger accepts it from:
 
 ```bash
-python3 scripts/audit/ledger.py transition {id} --finding F-... --to DECIDED --note "..."
-python3 scripts/audit/ledger.py transition {id} --finding F-... --to APPLIED
-python3 scripts/audit/ledger.py transition {id} --finding F-... --to CLOSED_VERIFIED
-python3 scripts/audit/ledger.py transition {id} --finding F-... --to ACCEPTED_RISK --decision "<the author's dated decision>"
+python3 scripts/audit/ledger.py transition {id} --finding F-... --to DECIDED --decision "<dated decision>" --note "..."      # from REPORTED
+python3 scripts/audit/ledger.py transition {id} --finding F-... --to APPLIED                                                  # from DECIDED
+python3 scripts/audit/ledger.py transition {id} --finding F-... --to CLOSED_VERIFIED                                          # from APPLIED
+python3 scripts/audit/ledger.py transition {id} --finding F-... --to ACCEPTED_RISK --decision "<dated decision>"             # from REPORTED, DECIDED, APPLIED
+python3 scripts/audit/ledger.py transition {id} --finding F-... --to CANCELLED --decision "<dated decision>" --note "..."    # from RAISED, UPHELD, REPORTED, DECIDED, DEFERRED, ORPHANED (not APPLIED)
+python3 scripts/audit/ledger.py transition {id} --finding F-... --to ORPHANED                                                 # from RAISED, UPHELD, REPORTED, DECIDED, APPLIED, DEFERRED
+python3 scripts/audit/ledger.py transition {id} --finding F-... --to REPORTED --note "..."                                    # from UPHELD, DEFERRED
 ```
+
+The route for each state a finding can be in at the walk:
+
+- `REPORTED`: the author decides. `DECIDED` (fix agreed), `ACCEPTED_RISK` (known and accepted) or
+  `CANCELLED` (not a defect).
+- `DECIDED`: `APPLIED` once the author has applied the fix, or `ACCEPTED_RISK` or `CANCELLED`.
+- `APPLIED`: it needs a new run on the revised manuscript, then Step 12: `CLOSED_VERIFIED` only
+  when `carried` says `ELIGIBLE_TO_CLOSE`. If it stays `KEEP_OPEN`, offer `ACCEPTED_RISK` with
+  the decision "fix applied and could not be re-verified". It cannot go to `CANCELLED`.
+- `DEFERRED`: an open question. `REPORTED` if the author decides to act on it, else `CANCELLED`.
+- `ORPHANED`: `CANCELLED` if the author agrees (the skill never closes an orphaned finding as
+  verified, although the ledger would allow it).
+- `RAISED` or `UPHELD` should never appear: `apply-findings` moves them on. If one does, a command
+  was interrupted: run `apply-findings` again with this run's `findings.jsonl` (it is idempotent
+  and finishes interrupted rows). Do not transition it by hand.
 
 This skill never edits the manuscript. Draft the change as before and after text for the author
 to apply (a Word prompt follows the Word rules in `one-at-a-time.md`). `CLOSED_VERIFIED` needs

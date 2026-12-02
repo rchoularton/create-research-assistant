@@ -33,7 +33,7 @@ def test_frontmatter():
 
 
 def test_skill_is_readable_in_size():
-    assert len(SKILL.read_text(encoding="utf-8").splitlines()) <= 420
+    assert len(SKILL.read_text(encoding="utf-8").splitlines()) <= 470
 
 
 def test_no_workflow_tool_no_section_flag_no_headless():
@@ -387,3 +387,52 @@ def test_the_method_template_states_what_check_enforces():
     prompts = PROMPTS.read_text(encoding="utf-8")
     assert "Every verdict other than NO_CLAIM needs non-empty" in prompts
     assert "either one NO_CLAIM row or one or more other rows, never both" in prompts
+
+
+def test_every_transition_command_lists_exactly_the_states_the_ledger_accepts_it_from():
+    import sys
+    sys.path.insert(0, str(AUDIT))
+    import ledger as L
+    seen = set()
+    for line in SKILL.read_text(encoding="utf-8").splitlines():
+        m = re.search(r"ledger\.py transition \{id\} --finding F-\.\.\. --to ([A-Z_]+).*#\s*from ([^(]+)", line)
+        if not m:
+            continue
+        to = m.group(1)
+        seen.add(to)
+        listed = {x.strip() for x in m.group(2).split(",") if x.strip()}
+        allowed = {frm for frm, tos in L.FINDING_TRANSITIONS.items() if to in tos}
+        if to == "CLOSED_VERIFIED":
+            assert listed == {"APPLIED"} and allowed == {"APPLIED", "ORPHANED"}   # the skill closes only APPLIED
+        else:
+            assert listed == allowed, (to, listed, allowed)
+    assert seen == {"DECIDED", "APPLIED", "CLOSED_VERIFIED", "ACCEPTED_RISK", "CANCELLED", "ORPHANED", "REPORTED"}
+
+
+def test_the_walk_gives_a_route_for_every_state_and_never_an_illegal_one():
+    s14 = step(14)
+    for state in ("REPORTED", "DECIDED", "APPLIED", "DEFERRED", "ORPHANED", "RAISED"):
+        assert f"- `{state}`" in s14 or f"`{state}` or `UPHELD`" in s14, state
+    assert "It cannot go to `CANCELLED`" in s14
+    assert 'decision "fix applied and could not be re-verified"' in s14
+    assert "--decision" in s14 and "on `DECIDED`" in s14 and "`CANCELLED` and `ACCEPTED_RISK`" in s14
+    import sys
+    sys.path.insert(0, str(AUDIT))
+    import ledger as L
+    assert "CANCELLED" not in L.FINDING_TRANSITIONS["APPLIED"] and "ACCEPTED_RISK" in L.FINDING_TRANSITIONS["APPLIED"]
+
+
+def test_steps_run_json_is_written_and_used_for_lead_eligibility():
+    s5, s6, s12 = step(5), step(6), step(12)
+    assert "steps_run.json" in s5 and '{"reexec": true}' in s5 and '{"reexec": false}' in s5
+    assert "steps_run.json" in s6 and "`scanner` entry" in s6
+    assert "steps_run.json" in s12 and "repeated in this run" in s12
+    assert "before this run started" in s12 and "marked `APPLIED` during this run" in s12
+    assert "audit the revised manuscript in a new run" in s12
+    assert "ACCEPTED_RISK" in s12
+
+
+def test_the_archive_command_does_not_change_the_callers_directory():
+    s6 = step(6)
+    assert "(cd <run_dir> &&" in s6 and 'mv agent_results "$n")' in s6
+    assert "subshell" in s6

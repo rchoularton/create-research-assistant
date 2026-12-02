@@ -83,22 +83,27 @@ still missing, an adjudicator can refute the finding or leave it open, but it ca
 **Carried findings.** Findings still open from an earlier run are listed after the ledger is
 updated, each with the facts this run established (claim states and method rows at its anchor,
 any candidate raised there, this run's verdict for the same finding, any different finding raised
-at the anchor) and one of three words by fixed rules. `ELIGIBLE_TO_CLOSE` requires that a fix is
-recorded, the finding's sources are known and include no lead, every claim and method sentence at
-the anchor was re-checked and passed, and nothing was raised there; it is the only way a carried
-finding reaches `CLOSED_VERIFIED`, and only on your decision. `ANCHOR_ABSENT` means the text is
-gone, which does not show the defect is gone: the finding goes to `ORPHANED` and, if you agree, to
-`CANCELLED` with a note; if you do not decide it stays orphaned and blocks the gate. Everything
-else is `KEEP_OPEN` with the reason; a finding that came from a scanner or re-execution lead
-stays open until that step is repeated, because this audit did not compare it. If this run's panel
-upheld a carried finding, the ledger has already moved it to `REPORTED`. The stage refuses to run
-if this run's candidates or findings are missing.
+at the anchor) and one of three words by fixed rules. `ELIGIBLE_TO_CLOSE` requires that the fix
+was marked applied before this run started (the manuscript frozen in this run must already contain
+it), that the finding's sources are known, that every claim and method sentence at the anchor was
+re-checked and passed, that nothing was raised there, and, for a finding that came from a scanner
+or re-execution lead, that this run repeated that step (the orchestrator records which in
+`steps_run.json`; a missing or malformed file counts as not repeated). It is the only way a
+carried finding reaches `CLOSED_VERIFIED`, and only on your decision. A fix marked applied during
+the run is `KEEP_OPEN`: audit the revised manuscript in a new run. An applied finding that stays
+`KEEP_OPEN` can be accepted as a risk, with a decision saying the fix was applied and could not be
+re-verified. `ANCHOR_ABSENT` means the text is gone, which does not show the defect is gone: the
+finding goes to `ORPHANED` and, if you agree, to `CANCELLED` with a note; if you do not decide it
+stays orphaned and blocks the gate. Everything else is `KEEP_OPEN` with the reason. If this run's
+panel upheld a carried finding, the ledger has already moved it to `REPORTED`. The stage refuses
+to run if this run's candidates, findings or method files are missing, even when nothing is
+carried.
 
 **Findings that come back.** `apply-findings` moves a finding by its state. A finding already
 `REPORTED`, `DECIDED` or `ACCEPTED_RISK` is left alone. An open one that the panel upholds again
 (including an applied fix that did not hold) moves to `REPORTED`. A refuted, closed or cancelled
 one that the panel upholds or leaves unresolved is raised again, keeps its earlier history and
-decision, and is marked detected again, with that decision shown in the ledger view.
+decision, and is marked detected again; the ledger view shows the earlier pass's moves with their notes and decisions.
 `ACCEPTED_RISK` with a dated decision is the way to stop a known finding returning.
 
 **Abandoned runs.** A run is never resumed. The ledger counts claims from every run and the gate
@@ -128,7 +133,7 @@ came from that source.
 is written to the ledger, so it enters as `REPORTED`, `REFUTED` or `DEFERRED`. `UPHELD` always means both lenses returned and the panel (or the adjudicator, with both lenses present) upheld it. A `DEFERRED` finding is an open question; if you decide to act on it it moves to `REPORTED` with a note that it was not upheld by the panel, otherwise to `CANCELLED`. A finding that fails refutation becomes `REFUTED`, which is
 terminal and recorded: raising the same anchor again later produces a warning. A finding the
 panel could not settle becomes `DEFERRED`, an open question. You can also end a finding as
-`ACCEPTED_RISK` with a dated decision, or `CANCELLED`. `CLOSED_VERIFIED` is reachable only from `APPLIED`, so a finding cannot be closed without a re-verified fix, and the skill sends every finding through the refuter panel before `REPORTED`.
+`ACCEPTED_RISK` with a dated decision, or `CANCELLED`. The ledger allows `CLOSED_VERIFIED` from `APPLIED` and from `ORPHANED`. The skill closes only an `APPLIED` finding that the carried-findings stage found eligible; closing an orphaned finding as verified is something the skill never does and the ledger does not prevent. The skill sends every finding through the refuter panel before `REPORTED`.
 
 ## The gate
 

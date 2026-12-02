@@ -129,6 +129,7 @@ PANEL_OUT = ("panel.json", "adjudication_needed.jsonl")
 FINALIZE_OUT = ("findings.jsonl", "counts.json")
 OUTPUTS_OF_CHECK = CHECK_OUT   # kept for callers that name the check outputs
 
+
 class Invalid(Exception):
     """A validation failure that should exit 1 with the message."""
 
@@ -388,7 +389,7 @@ def check_method_shard(run_dir: Path, shard: dict) -> tuple[list[dict], list[str
                     f"{sorted(by_index)}"]
     recs, rprob = read_jsonl(rp)
     problems = [f"{label}: {p}" for p in rprob]
-    out, covered, verdicts = [], set(), {}
+    out, covered, verdicts, no_claim_rows = [], set(), {}, {}
     for n, r in enumerate(recs, 1):
         idx = r.get("index")
         if isinstance(idx, bool) or not isinstance(idx, int) or idx not in by_index:
@@ -403,6 +404,7 @@ def check_method_shard(run_dir: Path, shard: dict) -> tuple[list[dict], list[str
         sent = by_index[idx]
         anchor = sent.get("anchor_id") or L.anchor_id(sent.get("sentence", ""))
         if verdict == "NO_CLAIM":
+            no_claim_rows[idx] = no_claim_rows.get(idx, 0) + 1
             out.append({"index": idx, "anchor_id": anchor, "claim": "", "verdict": "NO_CLAIM",
                         "evidence": "", "finding_summary": "", "sentence": sent.get("sentence", ""),
                         "shard": shard_name(shard)})
@@ -423,6 +425,9 @@ def check_method_shard(run_dir: Path, shard: dict) -> tuple[list[dict], list[str
                     "evidence": evidence,
                     "finding_summary": summary if verdict != "IMPLEMENTED" else "",
                     "sentence": sent.get("sentence", ""), "shard": shard_name(shard)})
+    twice = sorted(i for i, n in no_claim_rows.items() if n > 1)
+    if twice:
+        problems.append(f"{label}: sentence index(es) {twice} have more than one NO_CLAIM row")
     mixed = sorted(i for i, v in verdicts.items() if "NO_CLAIM" in v and len(v) > 1)
     if mixed:
         problems.append(f"{label}: sentence index(es) {mixed} have both a NO_CLAIM row and another verdict")
@@ -812,6 +817,15 @@ def earlier_sources(paper: str, run: str, repo_root: Path | None) -> dict[str, s
     return out
 
 
+def steps_repeated(run_dir: Path) -> set[str]:
+    """The lead-producing steps this run repeated, from steps_run.json, e.g.
+    {"scanner": true, "reexec": false}. A missing or malformed file means none."""
+    obj, prob = read_json_object(run_dir / "steps_run.json")
+    if not obj or prob:
+        return set()
+    return {k for k, v in obj.items() if v is True and isinstance(k, str)}
+
+
 def run_folder(paper: str, run: str, repo_root: Path | None) -> Path:
     """The folder of this run for this paper, derived, never taken from the caller."""
     st = L.load_state(paper, repo_root)
@@ -825,17 +839,21 @@ def run_folder(paper: str, run: str, repo_root: Path | None) -> Path:
 
 def cmd_carried(paper: str, run: str, repo_root: Path | None) -> int:
     run_dir = run_folder(paper, run, repo_root)
-    st = L.load_state(paper, repo_root)
-    carried = [f for f in st.open_findings() if f.run_id != run]
-    if not carried:
-        print("no findings carried in from earlier runs")
-        return 0
-    # Fail closed: a missing file would otherwise read as "nothing was raised here".
+    # Fail closed, even with nothing to carry: a missing file would otherwise read
+    # as "nothing was raised here".
     claims_file = _read_all(run_dir, "claims.jsonl")
     cands = _read_all(run_dir, "candidates.jsonl")
     findings = _read_all(run_dir, "findings.jsonl")
     methods = _read_all(run_dir, "method_claims.jsonl")
     sentences = _read_all(run_dir, "sentences_for_model.jsonl", required=False)
+    st = L.load_state(paper, repo_root)
+    carried = [f for f in st.open_findings() if f.run_id != run]
+    if not carried:
+        print("no findings carried in from earlier runs")
+        return 0
+    repeated = steps_repeated(run_dir)
+    events = L.read_events(paper, repo_root)
+    run_at = next(i for i, e in enumerate(events) if e.get("event") == "run.started" and e.get("run_id") == run)
     verdict_of = {f.get("key"): f.get("verdict") for f in findings}
     sources = earlier_sources(paper, run, repo_root)
     claim_anchors = {c.get("anchor_id") for c in claims_file}
@@ -855,12 +873,20 @@ def cmd_carried(paper: str, run: str, repo_root: Path | None) -> int:
         same = [x for x in here if ledger_finding_id(x["anchor_id"], x.get("summary", "")) == f.finding_id]
         other = [x for x in here if x not in same and x.get("verdict") in ("UPHELD", "UNRESOLVED")]
 
+        applied_at = max((i for i, e in enumerate(events) if e.get("event") == "finding.state"
+                          and e.get("finding_id") == f.finding_id and e.get("to") == "APPLIED"), default=-1)
+        applied_now = f.state == "APPLIED" and applied_at > run_at
+        origins = sorted({x.split(":", 1)[1] for x in srcs if x.startswith("lead:")})
+
         print(f.finding_id)
-        print(f"  state: {f.state}")
+        print(f"  state: {f.state}" + (" (marked APPLIED during this run)" if applied_now else ""))
         print(f"  summary: {f.summary}")
         print(f"  sources: {', '.join(srcs) if srcs else 'unknown'}")
         print(f"  anchor present in this run: {'yes' if present else 'no'} "
               f"(claims: {a in claim_anchors}, sentences: {a in sent_anchors})")
+        if origins:
+            print("  lead steps repeated in this run (steps_run.json): "
+                  + ", ".join(f"{o}={o in repeated}" for o in origins))
         print("  claims at the anchor in this run: "
               + ("; ".join(f"{c}={s}" for c, s in claim_rows) or "none"))
         print("  method rows at the anchor in this run: "
@@ -886,9 +912,13 @@ def cmd_carried(paper: str, run: str, repo_root: Path | None) -> int:
                                   "so the author may cancel it" if f.state == "ORPHANED" and not same else ""))
             if not srcs:
                 reasons.append("its sources are unknown, so what to re-check is unknown")
-            if any(x.startswith("lead") for x in srcs):
-                reasons.append("it came from a scanner or re-execution lead: repeat that step and "
-                               "compare the lead; this audit did not")
+            if applied_now:
+                reasons.append("it was marked APPLIED during this run, after this run froze the "
+                               "manuscript: audit the revised manuscript in a new run")
+            for o in origins:
+                if o not in repeated:
+                    reasons.append(f"it came from a {o} lead and the {o} step was not repeated in this "
+                                   f"run (steps_run.json): repeat the {o} step, then compare the lead")
             if cand_rows:
                 reasons.append("this run has a candidate at the anchor (" +
                                ", ".join(v for _, _, v in cand_rows) + ")")

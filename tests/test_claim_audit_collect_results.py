@@ -1185,3 +1185,11 @@ def test_changed_evidence_changes_the_key(tmp_path):
     assert cli(run, "check").returncode == 0
     cli(run, "candidates")
     assert read_jl(run / "candidates.jsonl")[0]["key"] != first
+
+
+def test_two_no_claim_rows_for_one_index_are_rejected(runm):
+    write_all_ok(runm)
+    twice = [{"index": 1, "verdict": "NO_CLAIM"}, {"index": 1, "verdict": "NO_CLAIM"}]
+    jl(method_file(runm), method_rows(overrides={1: twice}))
+    r = cli(runm, "check")
+    assert r.returncode == 1 and "more than one NO_CLAIM row" in r.stderr and "[1]" in r.stderr

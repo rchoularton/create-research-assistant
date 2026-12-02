@@ -71,17 +71,20 @@ FINDING_NONTERMINAL = {"RAISED", "UPHELD", "REPORTED", "DECIDED", "APPLIED",
                        "DEFERRED", "ORPHANED"}
 FINDING_STATES = FINDING_TERMINAL | FINDING_NONTERMINAL
 
-# Allowed finding transitions. The two load-bearing constraints:
-#   * REPORTED is only reachable from UPHELD  -> no author-facing finding
-#     before it survived refutation.
-#   * CLOSED_VERIFIED is only reachable from APPLIED -> a fix must be applied
-#     and re-verified, never asserted closed.
+# Allowed finding transitions. The load-bearing constraints:
+#   * REPORTED is reachable from UPHELD, and from DEFERRED (an author decision on
+#     an open question), so an author-facing finding normally survived refutation.
+#   * CLOSED_VERIFIED is reachable from APPLIED and from ORPHANED. The /claim-audit
+#     skill only ever closes an APPLIED finding; the ledger does not prevent
+#     closing an orphaned one.
+#   * ACCEPTED_RISK needs a dated decision. APPLIED allows it as the author's exit
+#     for a fix that could not be re-verified.
 FINDING_TRANSITIONS = {
     "RAISED":     {"REFUTED", "UPHELD", "CANCELLED", "DEFERRED", "ORPHANED"},
     "UPHELD":     {"REFUTED", "REPORTED", "CANCELLED", "DEFERRED", "ORPHANED"},
     "REPORTED":   {"DECIDED", "ACCEPTED_RISK", "CANCELLED", "DEFERRED", "ORPHANED"},
     "DECIDED":    {"APPLIED", "ACCEPTED_RISK", "CANCELLED", "ORPHANED"},
-    "APPLIED":    {"CLOSED_VERIFIED", "UPHELD", "ORPHANED"},   # re-open if verify fails
+    "APPLIED":    {"CLOSED_VERIFIED", "UPHELD", "ORPHANED", "ACCEPTED_RISK"},   # re-open if verify fails
     "DEFERRED":   {"RAISED", "UPHELD", "REPORTED", "CANCELLED", "ORPHANED"},
     "ORPHANED":   {"REFUTED", "UPHELD", "CLOSED_VERIFIED", "CANCELLED"},
     # terminal states have no outgoing edges
@@ -308,7 +311,9 @@ def fold_events(paper_id: str, events: list[dict]) -> LedgerState:
             if f:
                 f.state = ev["to"]
                 f.history.append({"to": ev["to"], "ts": ev.get("ts", ""),
-                                  "note": ev.get("note", "")})
+                                  "note": ev.get("note", ""),
+                                  "decision": ev.get("decision", ""),
+                                  "decided_on": ev.get("decided_on", "")})
                 if ev.get("decision"):
                     f.decision = ev["decision"]
                     f.decided_on = ev.get("decided_on", "")
@@ -439,8 +444,9 @@ def apply_finding_checked(paper_id: str, anchor: str, summary: str, verdict: str
                            again, UPHELD, REPORTED. REPORTED, DECIDED, ACCEPTED_RISK:
                            left.
     New verdict UNRESOLVED none or REFUTED / CLOSED_VERIFIED / CANCELLED: raise,
-                           DEFERRED. Every other state: left.
-    New verdict REFUTED    none: raise, REFUTED. Every other state: left.
+                           DEFERRED. RAISED: DEFERRED. Every other state: left.
+    New verdict REFUTED    none: raise, REFUTED. RAISED: REFUTED. Every other
+                           state: left.
     Every transition carries a note naming the run and the panel verdict.
     """
     verdict = verdict.upper()
@@ -454,7 +460,9 @@ def apply_finding_checked(paper_id: str, anchor: str, summary: str, verdict: str
 
     reraise = False
     moves: list = []
-    if state is None:
+    if state == "RAISED" and verdict in ("REFUTED", "UNRESOLVED"):
+        moves = list(_VERDICT_PATH[verdict])      # finish a row interrupted after finding.raised
+    elif state is None:
         reraise, moves = True, list(_VERDICT_PATH[verdict])
     elif verdict == "UPHELD" and state in _RERAISE_FROM:
         reraise, moves = True, ["UPHELD", "REPORTED"]
@@ -583,6 +591,26 @@ def earlier_decision(f) -> str:
     return ""
 
 
+def describe_moves(history: list) -> str:
+    """Moves with their notes and decisions, e.g. 'UPHELD -> DECIDED [note] "decision" (date)'."""
+    parts = []
+    for h in history:
+        t = h["to"]
+        if h.get("note"):
+            t += f" [{h['note']}]"
+        if h.get("decision"):
+            t += f' decision "{h["decision"]}"' + (f" ({h['decided_on']})" if h.get("decided_on") else "")
+        parts.append(t)
+    return " -> ".join(parts) or "no moves"
+
+
+def describe_pass(p: dict) -> str:
+    run = f"run {p.get('run_id') or '?'}"
+    d = p.get("decision")
+    tail = f'; final decision "{d}" ({p.get("decided_on") or "undated"})' if d else ""
+    return f"{run}: {describe_moves(p['history'])}; ended {p['ended_in']}{tail}"
+
+
 def detected_again(f) -> str:
     if not f.reraised_from:
         return ""
@@ -617,10 +645,7 @@ def render_markdown(paper_id: str, repo_root: Optional[Path] = None) -> str:
         if f.reraised_from:
             lines.append(f"  - ↻ {detected_again(f)}")
         for i, p in enumerate(f.prior_passes, 1):
-            moves = " → ".join(h["to"] for h in p["history"]) or "no moves"
-            dec = f'; decision "{p["decision"]}" on {p.get("decided_on") or "?"}' if p.get("decision") else ""
-            lines.append(f"  - earlier pass {i} (run {p.get('run_id') or '?'}): {moves}; "
-                         f"ended {p['ended_in']}{dec}")
+            lines.append(f"  - earlier pass {i} ({describe_pass(p)})")
     lines.append("")
     lines.append("_Derived from ledger.jsonl — do not hand-edit._")
     return "\n".join(lines) + "\n"
@@ -642,6 +667,21 @@ def _next_run_id(paper_id: str, repo_root: Optional[Path]) -> str:
     today = _now()[:10]
     n = 1 + sum(1 for r in st.runs if r["run_id"].startswith(today))
     return f"{today}_v{n}"
+
+
+def _read_rows(path: Path) -> list:
+    """Every non-blank line of a JSON Lines file as (line number, record). A line
+    that is not valid JSON becomes (n, None), which callers reject."""
+    out = []
+    for n, line in enumerate(path.read_text(encoding="utf-8").split("\n"), 1):
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            out.append((n, json.loads(line)))
+        except ValueError:
+            out.append((n, None))
+    return out
 
 
 def main(argv: Optional[list[str]] = None) -> int:
@@ -748,12 +788,19 @@ def main(argv: Optional[list[str]] = None) -> int:
 
     if args.cmd == "apply-verifications":
         known = load_state(pid, rr).claims
+        rows = _read_rows(args.file)
+        bad = []
+        for n_, rec in rows:
+            if not isinstance(rec, dict):
+                bad.append(f"row {n_}: not a JSON object")
+            elif rec.get("state") not in CLAIM_STATES:
+                bad.append(f"row {n_}: state {rec.get('state')!r} is not a claim state "
+                           f"({', '.join(sorted(CLAIM_STATES))})")
+        if bad:
+            print("ERROR: nothing was applied.\n  " + "\n  ".join(bad), file=sys.stderr)
+            return 1
         n = unknown = 0
-        for line in args.file.read_text(encoding="utf-8").split("\n"):
-            line = line.strip()
-            if not line:
-                continue
-            rec = json.loads(line)
+        for n_, rec in rows:
             if not rec.get("claim_id") or rec["claim_id"] not in known:
                 print(f"  unknown claim {rec.get('claim_id')!r}: not in the ledger, skipped",
                       file=sys.stderr)
@@ -769,19 +816,28 @@ def main(argv: Optional[list[str]] = None) -> int:
         return 1 if unknown else 0
 
     if args.cmd == "apply-findings":
+        rows = _read_rows(args.file)
+        bad = []
+        for n_, rec in rows:
+            if not isinstance(rec, dict):
+                bad.append(f"row {n_}: not a JSON object")
+                continue
+            if not isinstance(rec.get("anchor_id"), str) or not rec["anchor_id"].strip():
+                bad.append(f"row {n_}: no anchor_id")
+            if not isinstance(rec.get("summary"), str) or not rec["summary"].strip():
+                bad.append(f"row {n_}: empty summary")
+            if not isinstance(rec.get("verdict"), str) or rec["verdict"].upper() not in _VERDICT_PATH:
+                bad.append(f"row {n_}: verdict {rec.get('verdict')!r} is not one of "
+                           f"{sorted(_VERDICT_PATH)}")
+        if bad:
+            print("ERROR: nothing was applied.\n  " + "\n  ".join(bad), file=sys.stderr)
+            return 1
         n = {"UPHELD": 0, "REFUTED": 0, "UNRESOLVED": 0}
         unchanged = 0
-        for line in args.file.read_text(encoding="utf-8").split("\n"):
-            line = line.strip()
-            if not line:
-                continue
-            rec = json.loads(line)
-            verdict = rec.get("verdict", "").upper()
-            if verdict not in _VERDICT_PATH:
-                print(f"  skip: unknown verdict {verdict!r}", file=sys.stderr)
-                continue
+        for n_, rec in rows:
+            verdict = rec["verdict"].upper()
             fid, left, note = apply_finding_checked(
-                pid, rec["anchor_id"], rec.get("summary", ""), verdict,
+                pid, rec["anchor_id"], rec["summary"], verdict,
                 run_id=args.run, detail=rec.get("detail", ""), repo_root=rr)
             if left is not None:
                 unchanged += 1
@@ -832,6 +888,8 @@ def main(argv: Optional[list[str]] = None) -> int:
         for f in open_f:
             again = f" ↻ {detected_again(f)}" if f.reraised_from else ""
             print(f"  OPEN {f.finding_id} [{f.state}] {f.summary}{again}")
+            for i, p in enumerate(f.prior_passes, 1):
+                print(f"    earlier pass {i}: {describe_pass(p)}")
         return 0
 
     if args.cmd == "render":

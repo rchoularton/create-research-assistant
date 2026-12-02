@@ -173,8 +173,10 @@ RERAISE = ("REFUTED", "CLOSED_VERIFIED", "CANCELLED")
 def expected_events(existing, verdict):
     """The events appended, as tokens ('raised' or the state moved to); [] = left."""
     if verdict == "REFUTED":
-        return ["raised", "REFUTED"] if existing == "none" else []
+        return ["raised", "REFUTED"] if existing == "none" else ["REFUTED"] if existing == "RAISED" else []
     if verdict == "UNRESOLVED":
+        if existing == "RAISED":
+            return ["DEFERRED"]                     # finishes a row interrupted after finding.raised
         return ["raised", "DEFERRED"] if existing == "none" or existing in RERAISE else []
     if existing == "none" or existing in RERAISE:
         return ["raised", "UPHELD", "REPORTED"]
@@ -283,8 +285,10 @@ def test_the_plain_raise_subcommand_is_unchanged(root):
 # --------------------------------------------------------------------------- #
 
 def cancelled_with_decision(root):
+    """Records decisions the way the skill does: --decision on DECIDED and CANCELLED, notes for mechanics."""
     fid = L.apply_finding(PAPER, ANCHOR, SUMMARY, "UPHELD", "r1", repo_root=root)
-    L.transition_finding(PAPER, fid, "DECIDED", note="author decided", repo_root=root)
+    L.transition_finding(PAPER, fid, "DECIDED", note="author decided", decision="2026-11-29 fix agreed",
+                         decided_on="2026-11-29", repo_root=root)
     L.transition_finding(PAPER, fid, "CANCELLED", note="not a defect", decision="2026-11-30 not a defect",
                          decided_on="2026-11-30", repo_root=root)
     return fid
@@ -299,18 +303,18 @@ def test_a_re_raised_finding_keeps_its_earlier_history_and_decision(root, termin
     assert [h["to"] for h in f.history] == ["UPHELD", "REPORTED"]            # the current pass only
     assert len(f.prior_passes) >= 1 and f.prior_passes[-1]["ended_in"] == terminal
     assert f.prior_passes[-1]["history"], "the earlier moves are kept"
+    md = L.render_markdown(PAPER, root)
+    status = run("ledger.py", "--repo-root", root, "status", PAPER).stdout
+    assert f"detected again after {terminal}" in md and "earlier pass 1" in md and f"ended {terminal}" in md
+    assert f"detected again after {terminal}" in status and "earlier pass 1" in status
     if terminal == "CANCELLED":
         assert f.decision == ""                                               # the current pass has none
         assert f.prior_passes[-1]["decision"] == "2026-11-30 not a defect"
         assert L.earlier_decision(f) == "2026-11-30 not a defect (on 2026-11-30)"
-    md = L.render_markdown(PAPER, root)
-    assert f"detected again after {terminal}" in md and "earlier pass 1" in md
-    assert f"ended {terminal}" in md
-    if terminal == "CANCELLED":
-        assert 'decision "2026-11-30 not a defect" on 2026-11-30' in md
-        assert "earlier decision: 2026-11-30 not a defect (on 2026-11-30)" in md
-    status = run("ledger.py", "--repo-root", root, "status", PAPER).stdout
-    assert f"detected again after {terminal}" in status
+        for text in (md, status):                                             # moves with notes and decisions
+            assert 'DECIDED [author decided] decision "2026-11-29 fix agreed" (2026-11-29)' in text
+            assert 'CANCELLED [not a defect] decision "2026-11-30 not a defect" (2026-11-30)' in text
+            assert "earlier decision: 2026-11-30 not a defect (on 2026-11-30)" in text
 
 
 def test_a_finding_raised_once_folds_exactly_as_before(root):
@@ -384,3 +388,66 @@ def test_a_ledger_that_already_holds_a_stray_verification_still_loads(root):
     st = L.load_state(PAPER, root)
     assert "GHOST" not in st.claims and st.claims["C1"].state == "EXTRACTED"
     assert run("ledger.py", "--repo-root", root, "status", PAPER).returncode == 0
+
+
+# --------------------------------------------------------------------------- #
+# Round 4: APPLIED has a way out; whole-file validation
+# --------------------------------------------------------------------------- #
+
+def test_an_applied_finding_can_be_accepted_as_a_risk_with_a_dated_decision(root):
+    fid = make_state(root, "APPLIED")
+    with pytest.raises(L.LedgerError):
+        L.transition_finding(PAPER, fid, "ACCEPTED_RISK", repo_root=root)       # needs a decision
+    L.transition_finding(PAPER, fid, "ACCEPTED_RISK", decision="2026-12-02 fix applied, not re-verified",
+                         repo_root=root)
+    f = L.load_state(PAPER, root).findings[fid]
+    assert f.state == "ACCEPTED_RISK" and f.decision.startswith("2026-12-02")
+    assert "ACCEPTED_RISK" in L.FINDING_TRANSITIONS["APPLIED"]
+    assert "ORPHANED" in L.FINDING_TRANSITIONS["APPLIED"] and "CLOSED_VERIFIED" in L.FINDING_TRANSITIONS["ORPHANED"]
+
+
+def rows_file(tmp_path, rows):
+    f = tmp_path / "rows.jsonl"
+    f.write_text("".join((json.dumps(r) if not isinstance(r, str) else r) + "\n" for r in rows), encoding="utf-8")
+    return f
+
+
+@pytest.mark.parametrize("bad,needle", [
+    ({"summary": "s", "verdict": "UPHELD"}, "row 2: no anchor_id"),
+    ({"anchor_id": "A9", "summary": "  ", "verdict": "UPHELD"}, "row 2: empty summary"),
+    ({"anchor_id": "A9", "summary": "s", "verdict": "MAYBE"}, "row 2: verdict 'MAYBE'"),
+    ({"anchor_id": "A9", "summary": "s"}, "row 2: verdict None"),
+    ("{not json", "row 2: not a JSON object"),
+])
+def test_apply_findings_validates_the_whole_file_before_applying_anything(root, tmp_path, bad, needle):
+    f = rows_file(tmp_path, [{"anchor_id": "A1", "summary": "good", "verdict": "UPHELD"}, bad])
+    before = L.ledger_path(PAPER, root).read_bytes() if L.ledger_path(PAPER, root).exists() else b""
+    r = run("ledger.py", "--repo-root", root, "apply-findings", PAPER, "--run", "r1", "--file", f)
+    assert r.returncode == 1 and "nothing was applied" in r.stderr and needle in r.stderr
+    after = L.ledger_path(PAPER, root).read_bytes() if L.ledger_path(PAPER, root).exists() else b""
+    assert after == before                                                       # not even the good row
+
+
+def test_apply_verifications_rejects_an_invalid_state_and_applies_nothing(root, tmp_path):
+    L.append_event(PAPER, {"event": "claim.extracted", "claim_id": "C1", "anchor_id": "A1", "type": "NUM",
+                           "value": "5", "context": "five", "run_id": "r1"}, root)
+    f = rows_file(tmp_path, [{"claim_id": "C1", "state": "UNREACHABLE", "evidence": "e"},
+                             {"claim_id": "C1", "state": "FINE", "evidence": "e"}])
+    before = L.ledger_path(PAPER, root).read_bytes()
+    r = run("ledger.py", "--repo-root", root, "apply-verifications", PAPER, "--file", f)
+    assert r.returncode == 1 and "row 2: state 'FINE'" in r.stderr and "nothing was applied" in r.stderr
+    assert L.ledger_path(PAPER, root).read_bytes() == before
+
+
+def test_a_row_interrupted_after_the_raise_completes_on_the_second_apply(root, tmp_path):
+    for verdict, final in (("REFUTED", "REFUTED"), ("UNRESOLVED", "DEFERRED")):
+        anchor = f"A-{verdict}"
+        L.raise_finding(PAPER, anchor, "s", "r1", repo_root=root)                # the interruption
+        f = rows_file(tmp_path, [{"anchor_id": anchor, "summary": "s", "verdict": verdict}])
+        r = run("ledger.py", "--repo-root", root, "apply-findings", PAPER, "--run", "r2", "--file", f)
+        assert r.returncode == 0, r.stderr
+        fid = f"F-{anchor}-{L._sha1('s')[:6]}"
+        assert L.load_state(PAPER, root).findings[fid].state == final
+        again = L.ledger_path(PAPER, root).read_bytes()
+        assert run("ledger.py", "--repo-root", root, "apply-findings", PAPER, "--run", "r2", "--file", f).returncode == 0
+        assert L.ledger_path(PAPER, root).read_bytes() == again                   # and it is idempotent

@@ -286,14 +286,24 @@ def test_an_already_orphaned_finding_goes_straight_to_cancelled(tmp_path):
     assert b.ledger("transition", PAPER, "--finding", fid, "--to", "CANCELLED").returncode == 0
 
 
-def test_carried_fails_closed_when_this_runs_findings_or_candidates_are_missing(tmp_path):
+@pytest.mark.parametrize("missing", ["candidates.jsonl", "findings.jsonl", "method_claims.jsonl"])
+def test_carried_fails_closed_when_one_of_this_runs_files_is_missing(tmp_path, missing):
     a, fid = applied_finding_run(tmp_path)
     b = second_run(a)
     clean_second_run(b)
     assert b.carried()
+    (b.run_dir / missing).unlink()
+    r = tool("collect_results.py", "carried", "--paper", PAPER, "--run", b.run, "--repo-root", b.root)
+    assert r.returncode == 1 and missing in r.stderr and "ELIGIBLE_TO_CLOSE" not in r.stdout
+
+
+def test_carried_fails_closed_after_check_is_re_run(tmp_path):
+    a, fid = applied_finding_run(tmp_path)
+    b = second_run(a)
+    clean_second_run(b)
     b.collect("check")                         # re-running check clears candidates.jsonl and findings.jsonl
     r = tool("collect_results.py", "carried", "--paper", PAPER, "--run", b.run, "--repo-root", b.root)
-    assert r.returncode == 1 and "candidates.jsonl" in r.stderr and "ELIGIBLE_TO_CLOSE" not in r.stdout
+    assert r.returncode == 1 and "candidates.jsonl" in r.stderr
 
 
 def test_an_upheld_lead_at_the_anchor_is_never_missed_by_carried(tmp_path):
@@ -335,6 +345,8 @@ def test_sources_are_combined_across_several_earlier_runs(tmp_path):
     jl(runs / "2026-01-00_v1" / "findings.jsonl", [{"anchor_id": "A1", "summary": "same summary"}])  # no sources
     got = C.earlier_sources(PAPER, "2026-01-04_v1", root)
     assert got == {fid: {"verify", "lead:scanner", "method"}}
+
+
 def test_a_claim_that_is_unreachable_withholds_eligibility(tmp_path):
     a, fid = applied_finding_run(tmp_path)
     b = second_run(a)
@@ -391,13 +403,68 @@ def test_a_sentence_with_no_method_row_withholds_eligibility(tmp_path):
     assert line.startswith("KEEP_OPEN") and "no method row" in line
 
 
-def test_a_lead_sourced_finding_is_never_eligible(tmp_path):
+def lead_second_run(tmp_path, steps=None):
     a, fid = applied_finding_run(tmp_path, with_lead=True)
     assert "lead:scanner" in read_jl(a.run_dir / "findings.jsonl")[0]["sources"]
     b = second_run(a)
+    if steps is not None:
+        (b.run_dir / "steps_run.json").write_text(steps, encoding="utf-8")
+    clean_second_run(b)
+    return a, b, fid
+
+
+@pytest.mark.parametrize("steps", [None, '{"scanner": false, "reexec": true}', "{broken", "[]", '{"scanner": "yes"}'])
+def test_a_lead_sourced_finding_is_kept_open_unless_its_step_was_repeated(tmp_path, steps):
+    a, b, fid = lead_second_run(tmp_path, steps)
+    out = b.carried()
+    line = result_of(out, fid)
+    assert line.startswith("KEEP_OPEN") and "scanner step was not repeated" in line and "repeat the scanner step" in line
+    assert "scanner=False" in out
+
+
+def test_a_lead_sourced_finding_is_eligible_when_every_origin_among_its_sources_was_repeated(tmp_path):
+    a, b, fid = lead_second_run(tmp_path, '{"scanner": true, "reexec": false}')
+    out = b.carried()
+    assert result_of(out, fid) == "ELIGIBLE_TO_CLOSE" and "scanner=True" in out
+
+
+def test_every_lead_origin_among_the_sources_must_be_repeated(tmp_path):
+    a, fid = applied_finding_run(tmp_path, with_lead=True)
+    # the same finding was also found by a re-execution lead in an earlier run
+    f = read_jl(a.run_dir / "findings.jsonl")
+    f[0]["sources"] = ["lead:reexec", "lead:scanner"]
+    jl(a.run_dir / "findings.jsonl", f)
+    b = second_run(a)
+    (b.run_dir / "steps_run.json").write_text('{"scanner": true}', encoding="utf-8")
     clean_second_run(b)
     line = result_of(b.carried(), fid)
-    assert line.startswith("KEEP_OPEN") and "lead" in line and "repeat that step" in line
+    assert line.startswith("KEEP_OPEN") and "repeat the reexec step" in line and "repeat the scanner step" not in line
+
+
+def test_an_applied_finding_that_stays_keep_open_can_be_accepted_as_a_risk_and_the_gate_passes(tmp_path):
+    a, b, fid = lead_second_run(tmp_path)                       # steps_run.json missing: not repeated
+    assert result_of(b.carried(), fid).startswith("KEEP_OPEN")
+    r = b.ledger("transition", PAPER, "--finding", fid, "--to", "ACCEPTED_RISK",
+                 "--decision", "2026-12-02 fix applied; could not be re-verified")
+    assert r.returncode == 0, r.stderr
+    assert b.ledger("gate", PAPER, "--submit-docx", b.docx).returncode == 0
+
+
+def test_a_fix_marked_applied_during_this_run_is_not_eligible(tmp_path):
+    a = Audit(tmp_path).start(duration="14.2")
+    a.write_agent_results()
+    a.collect("check")
+    a.panel(a=False, b=False)
+    a.ingest()
+    fid = a.open_finding_id()
+    a.advance(fid, "DECIDED")                                    # DECIDED when run 2 starts
+    b = second_run(a, duration="14.2")                           # run 2 froze the unrevised manuscript
+    clean_second_run(b, states=None)
+    b.advance(fid, "APPLIED")                                    # the walk marks it applied during run 2
+    out = b.carried()
+    line = result_of(out, fid)
+    assert "marked APPLIED during this run" in out
+    assert line.startswith("KEEP_OPEN") and "audit the revised manuscript in a new run" in line
 
 
 def test_unknown_sources_are_never_eligible(tmp_path):
@@ -410,7 +477,7 @@ def test_unknown_sources_are_never_eligible(tmp_path):
     assert "sources: unknown" in out and line.startswith("KEEP_OPEN") and "unknown" in line
 
 
-def test_a_finding_that_is_not_applied_is_kept_open_and_only_the_four_words_appear(tmp_path):
+def test_a_finding_that_is_not_applied_is_kept_open_and_only_the_three_words_appear(tmp_path):
     a = Audit(tmp_path).start()
     a.write_agent_results()
     a.collect("check")
@@ -422,7 +489,7 @@ def test_a_finding_that_is_not_applied_is_kept_open_and_only_the_four_words_appe
     out = b.carried()
     assert result_of(out, fid).startswith("KEEP_OPEN") and "not APPLIED" in out
     words = [l.strip().split()[1] for l in out.splitlines() if l.strip().startswith("result:")]
-    assert set(words) <= {"ANCHOR_ABSENT", "REOPEN", "ELIGIBLE_TO_CLOSE", "KEEP_OPEN"}
+    assert set(words) <= {"ANCHOR_ABSENT", "ELIGIBLE_TO_CLOSE", "KEEP_OPEN"}
 
 
 def test_an_orphaned_finding_whose_anchor_is_back_stays_open_and_one_whose_anchor_is_gone_is_absent(tmp_path):
@@ -436,8 +503,15 @@ def test_an_orphaned_finding_whose_anchor_is_back_stays_open_and_one_whose_ancho
     assert result_of(c.carried(), fid) == "ANCHOR_ABSENT"
 
 
-def test_carried_with_nothing_to_carry(audit):
-    r = tool("collect_results.py", "carried", "--paper", PAPER, "--run", audit.run, "--repo-root", audit.root)
+def test_carried_with_nothing_to_carry_still_needs_this_runs_files(audit):
+    args = ("collect_results.py", "carried", "--paper", PAPER, "--run", audit.run, "--repo-root", audit.root)
+    assert tool(*args).returncode == 1                          # nothing has been collected yet
+    audit.write_agent_results(disputed_value=None)
+    audit.collect("check")
+    audit.collect("candidates")
+    audit.collect("panel")
+    audit.collect("finalize")
+    r = tool(*args)
     assert r.returncode == 0 and "no findings carried" in r.stdout
     assert tool("collect_results.py", "carried", "--paper", PAPER, "--run", "nope",
                 "--repo-root", audit.root).returncode == 1
