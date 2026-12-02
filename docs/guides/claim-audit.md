@@ -11,8 +11,9 @@ audited and whether anything is still open.
 
 ## What it is for
 
-A review that reads the prose and agrees with it accumulates corroboration without acquiring
-evidence. The audit is built to avoid that:
+Two documents that agree with each other say nothing about whether the analysis behind them
+does. The audit checks each claim against the data or code that produced it, and records which
+kind of check it was:
 
 - **Numbers are not the only claims.** A sentence that says a test or tool was used has no
   number to compare, so a check that only compares numbers never sees it. The audit also
@@ -48,22 +49,48 @@ phases.
 | Step | What happens | Sub-agents |
 |---|---|---|
 | 1 | Confirm the manuscript file with you | none |
-| 2 | Start a run, carry open findings forward, freeze the file (SHA256, accepted text, tables, captions, references, images) | none |
+| 2 | Resume an incomplete run or start one; freeze the file (SHA256, accepted text, tables, captions, references, images) | none |
 | 3 | Look at every figure and write notes | none (the orchestrating session itself) |
-| 4 | Extract every claim into the manifest and load it into the ledger | none |
-| 5 | Re-run the pipeline in an isolated copy and diff against the frozen outputs (skipped with `--no-reexec` or when nothing changed) | none |
+| 4 | Extract every claim, load it into the ledger, then carry earlier open findings forward | none |
+| 5 | Re-run the pipeline in an isolated copy and compare with the frozen outputs, after asking you (skipped with `--no-reexec` or when nothing changed) | none |
 | 6 | Stage source tables, resolve rote claims by script, scan document-generation scripts, shard the rest | none |
 | 7 | Show the dispatch plan and ask whether to proceed | none |
 | 8 | Verify the residual claims; resolve method claims against code; run the enumeration check | yes |
 | 9 | Refute every candidate finding with two lenses; adjudicate disagreements | yes |
-| 10 | Write verdicts to the ledger | none |
-| 11 | Write the residual-risk note | none |
-| 12 | Report, then walk the open findings one at a time | none |
-| 13 | The submission gate (`--gate` runs only this) | none |
+| 10 | Write findings, then verifications, to the ledger | none |
+| 11 | Propose transitions for findings carried in from earlier runs | none |
+| 12 | Write the residual-risk note | none |
+| 13 | Report, then walk the open findings one at a time | none |
+| 14 | The submission gate (`--gate` runs only this) | none |
 
 The script `scripts/audit/collect_results.py` does the arithmetic between the sub-agent steps:
-it checks that every shard returned exactly one valid result per claim, lists the candidate
-findings, tallies the refuter panel and writes the final verdicts. No model decides coverage.
+it checks that every shard returned exactly one valid result per claim (and that every sentence
+in the method pass got a row), lists the candidate findings, tallies the refuter panel and
+writes the final verdicts. No model decides coverage. Each of its stages deletes the outputs of
+the stages after it, so a result from an earlier pass is never reused.
+
+**Candidates and leads.** A candidate finding comes from a disputed claim, a stale or missing
+method, or a *lead*. A lead is a document-generation scanner hit or a substantive difference
+found when the pipeline was re-run, that matches a claim in the manuscript. Leads go through
+the same two refuters, panel and adjudication as every other candidate, so no finding reaches
+you unrefuted. A hit or difference that matches no manuscript claim is not a manuscript
+finding: it is listed in the residual-risk note instead.
+
+**One lens is not enough.** If a refuter returns nothing usable it is run once more. If a lens is
+still missing, an adjudicator can refute the finding or leave it open, but it cannot uphold it.
+
+**Carried findings.** Findings still open from an earlier run are listed after the ledger is
+updated. A fix you applied is closed only if every claim at that anchor verified in the new run;
+a claim that is still disputed sends the finding back to upheld; an orphaned finding (its anchor
+no longer exists) needs your decision.
+
+**Resuming and abandoning.** The ledger counts claims from every run and the gate reads the
+latest run, so an abandoned run keeps unverified claims that block the gate, and starting a new
+run stops an earlier passing audit from counting. The skill offers to resume an incomplete run.
+If you decline the dispatch plan in Step 7 the run stays started: the gate fails until it is
+finished.
+
+
 
 ## Claim states
 
@@ -72,7 +99,7 @@ findings, tallies the refuter panel and writes the final verdicts. No model deci
 | `EXTRACTED` | In the manifest, not yet verified. |
 | `VERIFIED_RECOMPUTED` | Recomputed from source data or code, or a structural cross-reference confirmed to exist. |
 | `VERIFIED_CORROBORATED` | Matched a stored value. This is weaker than recomputation and is counted separately. |
-| `DISPUTED` | The source disagrees. It always has a finding attached. |
+| `DISPUTED` | The source disagrees. A disputed result without a stated finding is rejected, so a disputed claim always reaches the refuters. |
 | `UNREACHABLE` | Could not be checked, with the reason recorded. Covered, but listed in the residual-risk note. |
 
 A claim with a pre-registered expected source can be `VERIFIED_RECOMPUTED` only if the evidence
@@ -81,7 +108,8 @@ came from that source.
 ## Finding states
 
 `RAISED` (internal) → `UPHELD` (survived refutation) → `REPORTED` (shown to you) → `DECIDED` →
-`APPLIED` → `CLOSED_VERIFIED`. A finding that fails refutation becomes `REFUTED`, which is
+`APPLIED` → `CLOSED_VERIFIED`. The skill sends every finding through the refuter panel before it
+is written to the ledger, so it enters as `REPORTED`, `REFUTED` or `DEFERRED`. A finding that fails refutation becomes `REFUTED`, which is
 terminal and recorded: raising the same anchor again later produces a warning. A finding the
 panel could not settle becomes `DEFERRED`, an open question. You can also end a finding as
 `ACCEPTED_RISK` with a dated decision, or `CANCELLED`. `CLOSED_VERIFIED` is reachable only from `APPLIED`, so a finding cannot be closed without a re-verified fix, and the skill sends every finding through the refuter panel before `REPORTED`.
@@ -151,3 +179,4 @@ reach an agent.
 - A claim stays `DISPUTED` after its finding is refuted. The refutation is recorded on the
   finding; the residual-risk note gives the count.
 - Interactive only. There is no headless mode and no per-section scoping.
+- An abandoned run blocks the gate until it is finished or a later run completes (see above).

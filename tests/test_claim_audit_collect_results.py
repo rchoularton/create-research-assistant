@@ -348,25 +348,64 @@ def method_file(run):
     return run / "agent_results" / "method_001.jsonl"
 
 
-def test_method_empty_result_file_passes_but_missing_file_fails(runm):
+def method_rows(n=3, overrides=None):
+    """A row for every sentence index 0..n-1: NO_CLAIM unless overridden by index."""
+    overrides = overrides or {}
+    rows = []
+    for i in range(n):
+        rows += overrides.get(i, [{"index": i, "verdict": "NO_CLAIM"}])
+    return rows
+
+
+def test_method_missing_result_file_fails(runm):
     write_all_ok(runm)
     r = cli(runm, "check")
     assert r.returncode == 1 and "method_001.jsonl" in r.stderr and "result file missing" in r.stderr
+
+
+def test_method_empty_result_file_no_longer_passes_for_a_shard_with_sentences(runm):
+    """B2: the method pass is enumerated, every sentence needs a row."""
+    write_all_ok(runm)
     jl(method_file(runm), [])
+    r = cli(runm, "check")
+    assert r.returncode == 1
+    assert "method_001.jsonl" in r.stderr and "[0, 1, 2]" in r.stderr
+
+
+def test_method_all_no_claim_passes_and_writes_no_method_claims(runm):
+    write_all_ok(runm)
+    jl(method_file(runm), method_rows())
     assert cli(runm, "check").returncode == 0
     assert read_jl(runm / "method_claims.jsonl") == []
 
 
+def test_method_missing_index_is_named(runm):
+    write_all_ok(runm)
+    jl(method_file(runm), [{"index": 0, "verdict": "NO_CLAIM"}, {"index": 2, "verdict": "NO_CLAIM"}])
+    r = cli(runm, "check")
+    assert r.returncode == 1 and "method_001.jsonl" in r.stderr and "[1]" in r.stderr
+
+
+def test_method_two_rows_for_one_sentence_are_allowed(runm):
+    write_all_ok(runm)
+    two = [{"index": 1, "claim": "a", "verdict": "IMPLEMENTED", "evidence": "x"},
+           {"index": 1, "claim": "b", "verdict": "IMPLEMENTED", "evidence": "y"}]
+    jl(method_file(runm), method_rows(overrides={1: two}))
+    assert cli(runm, "check").returncode == 0
+    assert len(read_jl(runm / "method_claims.jsonl")) == 2
+
+
 def test_method_results_take_anchor_from_the_shard(runm):
     write_all_ok(runm)
-    jl(method_file(runm), [
-        {"index": 0, "claim": "chi-square", "verdict": "IMPLEMENTED", "evidence": "a.py:3",
-         "anchor_id": "FORGED"},
-        {"index": 2, "claim": "bootstrap", "verdict": "NOT_IMPLEMENTED", "evidence": "probe",
-         "finding_summary": "no bootstrap anywhere"}])
+    jl(method_file(runm), method_rows(overrides={
+        0: [{"index": 0, "claim": "test A", "verdict": "IMPLEMENTED", "evidence": "a.py:3",
+             "anchor_id": "FORGED"}],
+        2: [{"index": 2, "claim": "test B", "verdict": "NOT_IMPLEMENTED", "evidence": "probe",
+             "finding_summary": "no test B anywhere"}]}))
     assert cli(runm, "check").returncode == 0
     m = {x["index"]: x for x in read_jl(runm / "method_claims.jsonl")}
     assert m[0]["anchor_id"] == "S0000" and m[2]["anchor_id"] == "S0002"
+    assert m[2]["sentence"] == "We used test 2."
 
 
 @pytest.mark.parametrize("verdict", ["STALE", "NOT_IMPLEMENTED"])
@@ -374,8 +413,8 @@ def test_method_results_take_anchor_from_the_shard(runm):
 def test_method_stale_or_missing_without_summary_is_a_validation_failure(runm, verdict, summary):
     """SOURCE-BUG FIX 2: dropped silently by the JavaScript."""
     write_all_ok(runm)
-    jl(method_file(runm), [{"index": 1, "claim": "c", "verdict": verdict, "evidence": "e",
-                            "finding_summary": summary}])
+    jl(method_file(runm), method_rows(overrides={1: [
+        {"index": 1, "claim": "c", "verdict": verdict, "evidence": "e", "finding_summary": summary}]}))
     r = cli(runm, "check")
     assert r.returncode == 1 and "empty finding_summary" in r.stderr and "index 1" in r.stderr
 
@@ -389,7 +428,7 @@ def test_method_stale_or_missing_without_summary_is_a_validation_failure(runm, v
 ])
 def test_method_invalid_rows_fail(runm, row, needle):
     write_all_ok(runm)
-    jl(method_file(runm), [row])
+    jl(method_file(runm), method_rows() + [row])
     r = cli(runm, "check")
     assert r.returncode == 1 and needle in r.stderr
 
@@ -406,8 +445,8 @@ def prepared(tmp_path):
         "C0001": {"claim_id": "C0001", "state": "DISPUTED", "evidence": "e1", "finding_summary": "off by 3"},
         "C0002": {"claim_id": "C0002", "state": "DISPUTED", "evidence": "e2", "finding_summary": "wrong year"}})
     jl(method_file(run), [
-        {"index": 0, "claim": "permutation", "verdict": "STALE", "evidence": "history only",
-         "finding_summary": "permutation test only in old commit"},
+        {"index": 0, "claim": "test A", "verdict": "STALE", "evidence": "history only",
+         "finding_summary": "test A only in old commit"},
         {"index": 1, "claim": "OLS", "verdict": "IMPLEMENTED", "evidence": "m.py:1"}])
     assert cli(run, "check").returncode == 0
     return run
@@ -418,8 +457,8 @@ def test_candidates_are_disputed_and_stale_or_not_implemented_only(tmp_path):
     r = cli(run, "candidates")
     assert r.returncode == 0, r.stderr
     cands = read_jl(run / "candidates.jsonl")
-    assert [(c["source"], c["summary"]) for c in cands] == [
-        ("verify", "off by 3"), ("verify", "wrong year"), ("method", "permutation test only in old commit")]
+    assert [(c["sources"], c["summary"]) for c in cands] == [
+        (["verify"], "off by 3"), (["verify"], "wrong year"), (["method"], "test A only in old commit")]
     assert cands[0]["anchor_id"] == "A0001" and cands[2]["anchor_id"] == "S0000"
     assert len({c["key"] for c in cands}) == 3
     assert all(c["key"].startswith("f-") and len(c["key"]) == 12 for c in cands)
@@ -642,14 +681,370 @@ def test_finalize_rejects_a_stale_panel(tmp_path):
     cands = read_jl(run / "candidates.jsonl")
     jl(run / "candidates.jsonl", cands[:2])
     r = cli(run, "finalize")
-    assert r.returncode == 1 and "panel.json does not match" in r.stderr
+    assert r.returncode == 1 and "stale" in r.stderr
 
 
 def test_non_utf8_locale_does_not_break_output(tmp_path):
-    run = make_run(tmp_path, [claim(1)])
-    write_all_ok(run, {"C0001": ok_row("C0001", evidence="é")})
     import os
+    run = make_run(tmp_path, [claim(1)])
     env = dict(os.environ, LC_ALL="C", PYTHONIOENCODING="ascii")
-    r = subprocess.run([sys.executable, str(COLLECT), "check", "--run-dir", str(run)],
-                       capture_output=True, env=env, timeout=30)
-    assert r.returncode == 0
+
+    def collect(stage):
+        return subprocess.run([sys.executable, str(COLLECT), stage, "--run-dir", str(run)],
+                              capture_output=True, env=env, timeout=30)
+
+    write_all_ok(run, {"C0001": {"claim_id": "C0001", "state": "caf\u00e9", "evidence": "x"}})
+    bad = collect("check")
+    assert bad.returncode == 1 and "caf\u00e9".encode("utf-8") in bad.stderr
+    write_all_ok(run, {"C0001": ok_row("C0001", evidence="\u00e9")})
+    good = collect("check")
+    assert good.returncode == 0 and b"enumeration check passed: 1/1 claims" in good.stdout
+
+
+# --------------------------------------------------------------------------- #
+# Fix round 1
+# --------------------------------------------------------------------------- #
+
+def dispute(cid, summary, evidence="e"):
+    return {"claim_id": cid, "state": "DISPUTED", "evidence": evidence, "finding_summary": summary}
+
+
+# --- A1: one candidate per (anchor_id, summary)
+
+def same_anchor_run(tmp_path, summaries=("off by 3", "off by 3")):
+    c1, c2 = claim(1), dict(claim(2), anchor_id="A0001")
+    run = make_run(tmp_path, [c1, c2])
+    write_all_ok(run, {"C0001": dispute("C0001", summaries[0], "ev one"),
+                       "C0002": dispute("C0002", summaries[1], "ev two")})
+    assert cli(run, "check").returncode == 0
+    return run
+
+
+def test_same_anchor_and_summary_is_one_candidate_carrying_both_claims(tmp_path):
+    run = same_anchor_run(tmp_path)
+    assert cli(run, "candidates").returncode == 0
+    cands = read_jl(run / "candidates.jsonl")
+    assert len(cands) == 1
+    c = cands[0]
+    assert c["claim_ids"] == ["C0001", "C0002"] and c["evidence"] == ["ev one", "ev two"]
+    assert [t["claim_id"] for t in c["claims"]] == ["C0001", "C0002"]
+
+
+def test_same_anchor_different_summary_stays_two_candidates(tmp_path):
+    run = same_anchor_run(tmp_path, ("off by 3", "off by 4"))
+    cli(run, "candidates")
+    assert len(read_jl(run / "candidates.jsonl")) == 2
+
+
+def test_verify_and_method_findings_with_the_same_anchor_and_summary_merge(tmp_path):
+    run = make_run(tmp_path, [dict(claim(1), anchor_id="S0000")], [sentence(0)])
+    write_all_ok(run, {"C0001": dispute("C0001", "same thing")})
+    jl(method_file(run), [{"index": 0, "claim": "x", "verdict": "NOT_IMPLEMENTED",
+                           "evidence": "probe", "finding_summary": "same thing"}])
+    assert cli(run, "check").returncode == 0
+    cli(run, "candidates")
+    cands = read_jl(run / "candidates.jsonl")
+    assert len(cands) == 1 and cands[0]["sources"] == ["verify", "method"]
+
+
+def test_merged_candidate_has_one_panel_and_one_finalized_row(tmp_path):
+    run = same_anchor_run(tmp_path)
+    cli(run, "candidates")
+    key = read_jl(run / "candidates.jsonl")[0]["key"]
+    refute(run, key, "A", False)
+    refute(run, key, "B", False)
+    assert cli(run, "panel").returncode == 0 and cli(run, "finalize").returncode == 0
+    rows = read_jl(run / "findings.jsonl")
+    assert len(rows) == 1 and rows[0]["verdict"] == "UPHELD"
+
+
+def test_finalize_refuses_two_rows_for_one_ledger_finding(tmp_path, monkeypatch):
+    run, keys = run_to_panel(tmp_path, [(True, True)] * 3)
+    monkeypatch.setattr(C, "ledger_finding_id", lambda anchor, summary: "F-same")
+    assert C.main(["finalize", "--run-dir", str(run)]) == 1
+    assert not (run / "findings.jsonl").exists()
+
+
+# --- A2: line-separator characters
+
+def test_line_separators_in_values_never_split_a_record(tmp_path):
+    seps = "  \u0085"
+    run = make_run(tmp_path, [claim(1)])
+    shard = index(run)["verifyShards"][0]
+    res_file(run, shard).parent.mkdir(parents=True)
+    res_file(run, shard).write_text(
+        json.dumps({"claim_id": "C0001", "state": "DISPUTED", "evidence": f"a{seps}b",
+                    "finding_summary": f"x{seps}y"}, ensure_ascii=False) + "\n", encoding="utf-8")
+    assert cli(run, "check").returncode == 0
+    cli(run, "candidates")
+    key = read_jl(run / "candidates.jsonl")[0]["key"]
+    refute(run, key, "A", False, f"reason{seps}one")
+    refute(run, key, "B", False, f"reason{seps}two")
+    cli(run, "panel")
+    assert cli(run, "finalize").returncode == 0
+    for name in ("verifications.jsonl", "verified_results.jsonl", "candidates.jsonl", "findings.jsonl"):
+        text = (run / name).read_text(encoding="utf-8")
+        assert text.isascii(), name
+        assert len(text.splitlines()) == 1, name
+        assert not any(ch in text for ch in seps)
+
+
+# --- A3: an incomplete panel cannot uphold
+
+@pytest.mark.parametrize("which", ["A", "B"])
+def test_adjudicated_upheld_with_one_lens_missing_becomes_unresolved(tmp_path, which):
+    run, keys = run_to_panel(tmp_path, [(False, None) if which == "B" else (None, False),
+                                        (True, True), (True, True)])
+    adjudicate(run, keys[0], "UPHELD")
+    assert cli(run, "finalize").returncode == 0
+    f = findings_by_key(run)[keys[0]]
+    assert f["verdict"] == "UNRESOLVED" and "incomplete panel" in f["detail"]
+
+
+def test_adjudicated_upheld_with_one_lens_invalid_becomes_unresolved(tmp_path):
+    run, keys = run_to_panel(tmp_path, [(False, None), (True, True), (True, True)])
+    (run / "agent_results" / f"refute_{keys[0]}_B.json").write_text('{"refuted": false}', encoding="utf-8")
+    cli(run, "panel")
+    adjudicate(run, keys[0], "UPHELD")
+    cli(run, "finalize")
+    assert findings_by_key(run)[keys[0]]["verdict"] == "UNRESOLVED"
+
+
+def test_adjudicated_refuted_with_one_lens_missing_stands(tmp_path):
+    run, keys = run_to_panel(tmp_path, [(False, None), (True, True), (True, True)])
+    adjudicate(run, keys[0], "REFUTED")
+    cli(run, "finalize")
+    assert findings_by_key(run)[keys[0]]["verdict"] == "REFUTED"
+
+
+def test_adjudicated_upheld_with_both_lenses_present_stands(tmp_path):
+    run, keys = run_to_panel(tmp_path, [(True, False), (True, True), (True, True)])
+    adjudicate(run, keys[0], "UPHELD")
+    cli(run, "finalize")
+    assert findings_by_key(run)[keys[0]]["verdict"] == "UPHELD"
+
+
+def test_panel_names_the_lens_to_re_dispatch(tmp_path):
+    run, keys = run_to_panel(tmp_path, [(True, None), (True, True), (True, True)])
+    r = cli(run, "panel")
+    assert f"lens B has no valid result for {keys[0]}" in r.stdout
+
+
+# --- A4: leads go through the panel
+
+def write_leads(run, rows):
+    jl(run / "leads.jsonl", rows)
+
+
+def lead_run(tmp_path):
+    run = make_run(tmp_path, [claim(1), claim(2)], [sentence(0)])
+    write_all_ok(run)
+    jl(method_file(run), [{"index": 0, "verdict": "NO_CLAIM"}])
+    jl(run / "claims.jsonl", [claim(1), claim(2)])
+    jl(run / "sentences_for_model.jsonl", [sentence(0)])
+    assert cli(run, "check").returncode == 0
+    return run
+
+
+def test_a_lead_becomes_a_candidate_with_its_claim_text_and_goes_through_the_panel(tmp_path):
+    run = lead_run(tmp_path)
+    write_leads(run, [{"anchor_id": "A0002", "summary": "literal typed by hand",
+                       "evidence": "make_doc.py:40", "origin": "scanner"}])
+    assert cli(run, "candidates").returncode == 0
+    c = read_jl(run / "candidates.jsonl")[0]
+    assert c["sources"] == ["lead:scanner"] and c["anchor_id"] == "A0002"
+    assert c["claims"][0]["context"] == "value 2.5"
+    refute(run, c["key"], "A", False)
+    refute(run, c["key"], "B", False)
+    cli(run, "panel")
+    assert cli(run, "finalize").returncode == 0
+    assert findings_by_key(run)[c["key"]]["verdict"] == "UPHELD"
+
+
+def test_a_lead_on_a_prose_sentence_carries_the_sentence(tmp_path):
+    run = lead_run(tmp_path)
+    write_leads(run, [{"anchor_id": "S0000", "summary": "differs", "evidence": "diff", "origin": "reexec"}])
+    cli(run, "candidates")
+    c = read_jl(run / "candidates.jsonl")[0]
+    assert c["sources"] == ["lead:reexec"] and c["claims"] == [{"sentence": "We used test 0."}]
+
+
+@pytest.mark.parametrize("lead", [
+    {"anchor_id": "NOPE", "summary": "s", "evidence": "e", "origin": "scanner"},
+    {"anchor_id": "A0001", "summary": "", "evidence": "e", "origin": "scanner"},
+    {"anchor_id": "A0001", "summary": "s", "evidence": "", "origin": "scanner"},
+    {"anchor_id": "A0001", "summary": "s", "evidence": "e", "origin": "guess"},
+    {"summary": "s", "evidence": "e", "origin": "scanner"},
+])
+def test_an_invalid_lead_is_rejected(tmp_path, lead):
+    run = lead_run(tmp_path)
+    write_leads(run, [lead])
+    r = cli(run, "candidates")
+    assert r.returncode == 1 and "leads.jsonl rejected" in r.stderr
+
+
+def test_a_lead_merges_with_a_verify_finding_on_the_same_anchor_and_summary(tmp_path):
+    run = make_run(tmp_path, [claim(1)])
+    write_all_ok(run, {"C0001": dispute("C0001", "same")})
+    jl(run / "claims.jsonl", [claim(1)])
+    assert cli(run, "check").returncode == 0
+    write_leads(run, [{"anchor_id": "A0001", "summary": "same", "evidence": "d", "origin": "scanner"}])
+    cli(run, "candidates")
+    c = read_jl(run / "candidates.jsonl")
+    assert len(c) == 1 and c[0]["sources"] == ["verify", "lead:scanner"]
+
+
+# --- A5: stale files from an earlier pass
+
+LATER_THAN_CHECK = ("candidates.jsonl", "panel.json", "adjudication_needed.jsonl", "findings.jsonl", "counts.json")
+
+
+def test_check_clears_every_later_stage_output_on_success_and_failure(tmp_path):
+    run, keys = run_to_panel(tmp_path, [(False, False), (True, True), (True, True)])
+    assert cli(run, "finalize").returncode == 0
+    for name in ("candidates.jsonl", "panel.json", "findings.jsonl", "counts.json"):
+        assert (run / name).exists(), name
+    shard = index(run)["verifyShards"][0]
+    jl(res_file(run, shard), [ok_row(c) for c in shard["claim_ids"]])    # nothing disputed now
+    assert cli(run, "check").returncode == 0
+    for name in LATER_THAN_CHECK:
+        assert not (run / name).exists(), name
+    assert cli(run, "finalize").returncode == 1                            # cannot reuse the old verdict
+    assert not (run / "findings.jsonl").exists()
+
+    (tmp_path / "second").mkdir()
+    run2, _ = run_to_panel(tmp_path / "second", [(False, False), (True, True), (True, True)])
+    jl(res_file(run2, index(run2)["verifyShards"][0]), [ok_row("C0001")])
+    assert cli(run2, "check").returncode == 1                              # failure also clears
+    for name in LATER_THAN_CHECK:
+        assert not (run2 / name).exists(), name
+
+
+def test_candidates_and_panel_clear_their_later_outputs(tmp_path):
+    run, keys = run_to_panel(tmp_path, [(False, False), (True, True), (True, True)])
+    cli(run, "finalize")
+    cli(run, "panel")
+    assert not (run / "findings.jsonl").exists() and not (run / "counts.json").exists()
+    cli(run, "finalize")
+    cli(run, "candidates")
+    for name in ("panel.json", "adjudication_needed.jsonl", "findings.jsonl", "counts.json"):
+        assert not (run / name).exists(), name
+
+
+def test_finalize_refuses_when_leads_changed_after_candidates(tmp_path):
+    run, keys = run_to_panel(tmp_path, [(True, True)] * 3)
+    jl(run / "claims.jsonl", [claim(1)])
+    write_leads(run, [{"anchor_id": "A0001", "summary": "late lead", "evidence": "d", "origin": "scanner"}])
+    r = cli(run, "finalize")
+    assert r.returncode == 1 and "stale" in r.stderr
+    assert not (run / "findings.jsonl").exists()
+
+
+# --- B1: evidence and reasons are required
+
+@pytest.mark.parametrize("state", list(C.VERIFY_STATES))
+@pytest.mark.parametrize("evidence", ["", "   ", None, 5])
+def test_every_verify_state_needs_evidence(run3, state, evidence):
+    row = {"claim_id": "C0001", "state": state, "finding_summary": "s"}
+    if evidence is not None:
+        row["evidence"] = evidence
+    write_all_ok(run3, {"C0001": row})
+    r = cli(run3, "check")
+    assert r.returncode == 1 and "C0001" in r.stderr and "evidence" in r.stderr
+
+
+@pytest.mark.parametrize("reason", ["", "  ", None, 3])
+def test_a_refuter_result_without_a_reason_is_invalid(tmp_path, reason):
+    run = prepared(tmp_path)
+    cli(run, "candidates")
+    key = read_jl(run / "candidates.jsonl")[0]["key"]
+    obj = {"refuted": True, "lens": "A"}
+    if reason is not None:
+        obj["reason"] = reason
+    (run / "agent_results").mkdir(exist_ok=True)
+    (run / "agent_results" / f"refute_{key}_A.json").write_text(json.dumps(obj), encoding="utf-8")
+    refute(run, key, "B", True)
+    cli(run, "panel")
+    panel = {p["key"]: p for p in json.loads((run / "panel.json").read_text(encoding="utf-8"))}
+    assert panel[key]["a"] is None and panel[key]["status"] == "NEEDS_ADJUDICATION"
+
+
+def test_an_adjudication_without_a_reason_is_unresolved(tmp_path):
+    run, keys = run_to_panel(tmp_path, [(True, False), (True, True), (True, True)])
+    (run / "agent_results" / f"adjudicate_{keys[0]}.json").write_text(
+        json.dumps({"verdict": "REFUTED", "reason": " "}), encoding="utf-8")
+    cli(run, "finalize")
+    assert findings_by_key(run)[keys[0]]["verdict"] == "UNRESOLVED"
+
+
+# --- B3: the claim text travels with the candidate
+
+def test_candidates_carry_the_text_of_the_claim(tmp_path):
+    run = prepared(tmp_path)
+    cli(run, "candidates")
+    cands = read_jl(run / "candidates.jsonl")
+    v = cands[0]["claims"][0]
+    assert v["claim_id"] == "C0001" and v["type"] == "NUM" and v["value"] == "1.5"
+    assert v["context"] == "value 1.5"
+    m = cands[2]["claims"][0]
+    assert m["sentence"] == "We used test 0." and m["method_claim"] == "test A"
+
+
+# --- B9: cross-checks and clean failures
+
+def write_index(run, idx):
+    (run / "agent_shards" / "index.json").write_text(json.dumps(idx), encoding="utf-8")
+
+
+def test_a_claim_dropped_from_both_index_and_shard_is_caught(run3):
+    idx = index(run3)
+    shard = idx["verifyShards"][0]
+    kept = shard["claim_ids"][:-1]
+    shard["claim_ids"] = kept
+    write_index(run3, idx)
+    sp = C.Path(shard["file"])
+    jl(sp, [c for c in read_jl(sp) if c["claim_id"] in kept])
+    for s in idx["verifyShards"]:
+        jl(res_file(run3, s), [ok_row(c) for c in s["claim_ids"]])
+    r = cli(run3, "check")
+    assert r.returncode == 1 and "not in any shard" in r.stderr and "C0003" in r.stderr
+
+
+def test_a_shard_file_outside_the_shard_folder_is_refused(run3, tmp_path):
+    idx = index(run3)
+    outside = tmp_path / "elsewhere.jsonl"
+    outside.write_text("".join(json.dumps(c) + "\n" for c in
+                               read_jl(C.Path(idx["verifyShards"][0]["file"]))), encoding="utf-8")
+    idx["verifyShards"][0]["file"] = str(outside)
+    write_index(run3, idx)
+    r = cli(run3, "check")
+    assert r.returncode == 1 and "outside" in r.stderr
+
+
+@pytest.mark.parametrize("bad", [
+    {"verifyShards": ["not an object"]},
+    {"verifyShards": [{"tier": "stat", "claim_ids": []}]},
+    {"verifyShards": [{"file": "x", "tier": "stat", "claim_ids": [1]}]},
+    {"verifyShards": [], "methodShards": [5]},
+    {"verifyShards": [], "methodShards": "no"},
+])
+def test_a_malformed_index_is_a_clean_exit_1(run3, bad):
+    write_index(run3, bad)
+    for stage in ("check", "plan"):
+        r = cli(run3, stage)
+        assert r.returncode == 1 and "Traceback" not in r.stderr and "index.json" in r.stderr
+
+
+def test_a_non_string_expected_source_is_a_clean_exit_1(tmp_path):
+    run = make_run(tmp_path, [dict(claim(1), expected_source=["a.csv"])])
+    write_all_ok(run)
+    r = cli(run, "check")
+    assert r.returncode == 1 and "expected_source" in r.stderr and "Traceback" not in r.stderr
+
+
+@pytest.mark.parametrize("content", ["{broken", "[1, 2]", '[{"no_key": 1}]', "5"])
+def test_a_malformed_panel_json_is_a_clean_exit_1(tmp_path, content):
+    run, keys = run_to_panel(tmp_path, [(True, True)] * 3)
+    (run / "panel.json").write_text(content, encoding="utf-8")
+    r = cli(run, "finalize")
+    assert r.returncode == 1 and "Traceback" not in r.stderr and "panel" in r.stderr

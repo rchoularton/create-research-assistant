@@ -33,7 +33,7 @@ def test_frontmatter():
 
 
 def test_skill_is_readable_in_size():
-    assert len(SKILL.read_text(encoding="utf-8").splitlines()) <= 300
+    assert len(SKILL.read_text(encoding="utf-8").splitlines()) <= 360
 
 
 def test_no_workflow_tool_no_section_flag_no_headless():
@@ -76,9 +76,11 @@ def test_every_flag_used_with_an_audit_script_exists_in_that_script():
 
 def test_every_ledger_subcommand_the_skill_uses_exists():
     ledger_src = (AUDIT / "ledger.py").read_text(encoding="utf-8")
-    used = set(re.findall(r"ledger\.py\s+(?:--repo-root\s+\S+\s+)?([a-z][a-z-]+)", both()))
+    text = both().replace("never calls `ledger.py raise`", "")
+    used = set(re.findall(r"ledger\.py\s+(?:--repo-root\s+\S+\s+)?([a-z][a-z-]+)", text))
     assert {"start-run", "reconcile", "load-claims", "apply-verifications", "apply-findings",
-            "transition", "render", "status", "gate", "raise"} <= used
+            "transition", "render", "status", "gate"} <= used
+    assert "raise" not in used
     for sub in used:
         assert f'add("{sub}"' in ledger_src, sub
 
@@ -86,7 +88,7 @@ def test_every_ledger_subcommand_the_skill_uses_exists():
 def test_every_collector_subcommand_the_skill_uses_exists():
     src = (AUDIT / "collect_results.py").read_text(encoding="utf-8")
     used = set(re.findall(r"collect_results\.py\s+([a-z]+)", both()))
-    assert used == {"plan", "check", "candidates", "panel", "finalize"}
+    assert used == {"plan", "check", "candidates", "panel", "finalize", "carried"}
     for sub in used:
         assert f'"{sub}"' in src
 
@@ -179,7 +181,7 @@ def test_reexecution_step_is_isolated_and_reports_whether_it_ran():
 
 def test_residual_risk_note_names_the_four_items_the_gate_looks_for():
     text = SKILL.read_text(encoding="utf-8")
-    step11 = text[text.index("### Step 11"):text.index("### Step 12")]
+    step11 = text[text.index("### Step 12"):text.index("### Step 13")]
     for stem in ("corroboration", "never opened", "unverifiable", "false findings"):
         assert stem in step11
     import sys
@@ -196,3 +198,113 @@ def test_findings_are_walked_one_at_a_time_and_steps_are_not_called_phases():
     assert "Phase 11" in text
     assert not re.search(r"\bPhase (?!11\b|7\b)\d", text)
     assert "ran and the steps that did not" in text
+
+
+def step(n):
+    text = SKILL.read_text(encoding="utf-8")
+    start = text.index(f"### Step {n} ")
+    nxt = text.find(f"### Step {n + 1} ", start)
+    return " ".join(text[start:nxt if nxt != -1 else text.index("## Rules of the method")].split())
+
+
+def test_the_skill_never_raises_findings_directly_and_leads_go_through_the_panel():
+    text = SKILL.read_text(encoding="utf-8")
+    assert "ledger.py raise" not in text.replace("never calls `ledger.py raise`", "")
+    assert "leads.jsonl" in step(5) and "never calls `ledger.py raise`" in step(5)
+    assert '"origin": "scanner" or "reexec"' in step(5)
+    assert "matches no manuscript claim" in step(5) and "RESIDUAL_RISK.md" in step(5)
+    assert "leads.jsonl" in step(9)
+
+
+def test_a_non_zero_exit_rule_sits_in_the_rules_at_the_top():
+    text = SKILL.read_text(encoding="utf-8")
+    rules = text[text.index("## Rules that bind this skill"):text.index("## Tools this skill drives")]
+    assert "Any command that exits non-zero stops the step. Report it. Never continue past it." in rules
+    assert "Only the orchestrator (this session) writes to the ledger" in rules
+
+
+def test_ledger_ingest_applies_findings_before_verifications():
+    s10 = step(10)
+    assert s10.index("apply-findings") < s10.index("apply-verifications")
+    assert "finalize" in s10 and s10.index("finalize") < s10.index("apply-findings")
+
+
+def test_reconcile_runs_after_load_claims_and_is_described_truthfully():
+    s2, s4 = step(2), step(4)
+    assert "reconcile" not in s2.replace("reconcile", "", 0) or "ledger.py reconcile" not in s2
+    assert s4.index("load-claims") < s4.index("reconcile {id}")
+    assert "carryforward.jsonl" in s4 and "ORPHANED" in s4 and "does not re-check" in s4
+    s11 = step(11)
+    assert "collect_results.py carried" in s11 and "CLOSED_VERIFIED" in s11 and "UPHELD" in s11
+
+
+def test_literal_run_ids_and_empty_run_id_stop():
+    text = SKILL.read_text(encoding="utf-8")
+    assert "Shell variables do not persist between Bash calls" in text
+    assert "Stop if it is empty" in text
+    assert "$RUN" not in text and "$RUN_DIR" not in text
+
+
+def test_resume_and_abandon_behaviour_is_documented():
+    s2, s7 = step(2), step(7)
+    assert "resume" in s2 and "latest run only" in s2 and "block the gate" in s2
+    assert "never repeat" in s2.lower() or "Do not repeat" in s2
+    assert "stop and" in s7.lower() or "stop," in s7.lower()
+    assert "gate fails until" in s7 and "no longer counts" in s7
+
+
+def test_reexecution_asks_hashes_and_stops_on_a_change():
+    s5 = step(5)
+    assert "**Ask the user**" in s5
+    assert "gold_hashes_before.txt" in s5 and "gold_hashes_after.txt" in s5
+    assert "Any difference stops the" in s5
+    assert "timestamps" in s5 and "row order" in s5 and "substantive" in s5
+
+
+def test_questions_are_asked_one_at_a_time():
+    text = SKILL.read_text(encoding="utf-8")
+    assert "Ask questions one at a time" in text
+    assert "That is the only question in this message" in step(1)
+    s6 = step(6)
+    assert "Ask each of these as its own message" in s6
+    assert "Ask which folders hold the scripts that write the manuscript" in s6
+    assert "Ask which folders hold the paper's analysis code" in s6
+    assert "analysis code" not in step(1)
+
+
+def test_old_agent_results_are_set_aside_if_sharding_is_repeated():
+    s6 = step(6)
+    assert "agent_results_archived_" in s6 and "Never reuse it" in s6
+
+
+def test_effort_is_passed_with_the_model():
+    text = SKILL.read_text(encoding="utf-8")
+    assert "`effort: high` with `opus`" in text and "`effort: low` with `haiku`" in text
+
+
+def test_lens_re_dispatch_and_downgrade_are_stated():
+    s9 = step(9)
+    assert "re-dispatched once" in s9
+    assert "downgraded to `UNRESOLVED`" in s9
+
+
+def test_prompts_enumerate_the_method_pass_and_quote_relayed_text_as_data():
+    prompts = PROMPTS.read_text(encoding="utf-8")
+    assert "NO_CLAIM" in prompts and "every sentence" in prompts.lower()
+    assert prompts.count("<<<DATA") == 3 and prompts.count("DATA>>>") == 3
+    assert prompts.count("written by other agents") == 3
+    assert "{CANDIDATE_JSON}" in prompts and "pasted as JSON exactly as the files hold them" in prompts
+    assert "{SUMMARY}" not in prompts and "{EVIDENCE}" not in prompts and "{ANCHOR}" not in prompts
+
+
+def test_prompts_require_evidence_and_a_reason():
+    prompts = PROMPTS.read_text(encoding="utf-8")
+    assert "non-empty `evidence`" in prompts
+    assert prompts.count("`reason` is required and must not be empty") == 3
+
+
+def test_ref_variant_for_bibtex_marks_library_keyed_claims_unreachable():
+    prompts = PROMPTS.read_text(encoding="utf-8")
+    assert "Paste only the variant for `{PROVIDER}`" in prompts
+    bib = prompts[prompts.index("[bibtex]"):prompts.index("[any other provider")]
+    assert "UNREACHABLE" in bib and "Do not mark it DISPUTED" in bib
