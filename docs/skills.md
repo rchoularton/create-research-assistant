@@ -1,6 +1,6 @@
 # Skills
 
-Type these as slash commands in Claude Code once your project is open. All 21 ship in the box, grouped by what they do.
+Type these as slash commands in Claude Code once your project is open. All 22 ship in the box, grouped by what they do.
 
 ## Orient & manage
 
@@ -39,6 +39,7 @@ Type these as slash commands in Claude Code once your project is open. All 21 sh
 | `/rigor-check` | Mid-task self-audit against the research rigor rules — catches context drift, shortcuts, and unjustified assumptions during long sessions. |
 | `/methods-audit` `[paper-id] [--fix]` | Audit a paper's analysis scripts for exploration artifacts, stale values, and reproducibility gaps before you freeze. |
 | `/qc-team` `[paper-id] [--skeptic-only]` | Three-agent adversarial QC (Skeptic → Responder → Team Leader) — verifies stats against source data, produces a Must-Fix / Should-Fix verdict. |
+| `/claim-audit` `<paper-id> [--gate] [--no-reexec]` | Pre-submission audit of a finished manuscript (Phase 11, beside `/qc-team`): enumerates every claim, verifies each against source data, code and figures, has two refuters attack every finding, and ends in a binary submission gate. See [Claim audit](guides/claim-audit.md). |
 | `/research-memory` `[status\|recall <topic>\|log <artifact> "<note>"\|inspect <artifact>]` | Query and update the corpus memory — recall findings, log notes, check status across your literature and projects. See [Corpus memory](guides/corpus-memory.md). |
 | `/recall` `<topic>` | Search the opt-in session logs and answer with dates and session headings. Needs `tiers.session_capture: true`. See [Session memory](guides/session-memory.md). |
 | `/retro` `[quick\|full]` | Quick session retrospective — capture process improvements, research insights, and system feedback into cross-session memory. |

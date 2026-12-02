@@ -44,13 +44,13 @@ full pipeline diagram in [Concepts → the 14-phase pipeline](concepts.md#the-14
 
 ## 3. The skills
 
-Type these as slash commands once your project is open. All 21 ship in the box —
+Type these as slash commands once your project is open. All 22 ship in the box —
 [full reference](skills.md).
 
 - **Orient & manage** — `/research`, `/paper`, `/setup`
 - **Write & submit** — `/draft`, `/cover-letter`, `/revision-response`, `/ref-check`, `/peer-review`, `/figure`
 - **Discover** — `/literature-scan`, `/lit-digest`, `/zotero-audit`, `/pdf-fill`, `/librarian-team`
-- **Rigor & memory** — `/gold-standard`, `/qc-team`, `/rigor-check`, `/methods-audit`, `/research-memory`, `/recall`, `/retro`
+- **Rigor & memory** — `/gold-standard`, `/qc-team`, `/claim-audit`, `/rigor-check`, `/methods-audit`, `/research-memory`, `/recall`, `/retro`
 
 ## 4. Audit, QC, and peer review
 
@@ -59,6 +59,10 @@ The rigor gates that keep the research honest:
 - **`/gold-standard`** — freeze and verify an analysis as canonical (the Phase 7 gate).
 - **`/qc-team`** — a three-agent adversarial QC of a draft: a Skeptic attacks it against
   the source data, a Responder defends it, and a Team Leader issues the verdict.
+- **`/claim-audit`** — the pre-submission audit: it lists every claim in the finished
+  manuscript, verifies each against the source data, code and figures, has two refuter agents
+  attack every finding, and ends in a gate that checks the file you submit is the file audited.
+  See the [guide](guides/claim-audit.md).
 - **`/peer-review`** — evaluates a draft against its target journal's guidelines in four
   stages: guidelines ingestion, comparative analysis, three independent referee agents
   (methods, significance, presentation), and a handling editor who scores it and issues a

@@ -30,7 +30,7 @@ WRITING = [
     ("8 · Draft", "/draft"),
     ("9 · Figures", "/figure"),
     ("10 · Review", None),
-    ("11 · QC draft", None),
+    ("11 · QC draft", "/claim-audit"),
     ("12 · Submit", "/cover-letter"),
     ("13 · Revise", "/revision-response"),
     ("14 · Publish", None),
@@ -39,7 +39,7 @@ SKILL_GROUPS = [
     ("Orient", ["/research", "/paper", "/setup"]),
     ("Discover", ["/literature-scan", "/lit-digest", "/zotero-audit", "/pdf-fill", "/librarian-team"]),
     ("Write and submit", ["/draft", "/figure", "/ref-check", "/cover-letter", "/revision-response", "/peer-review"]),
-    ("Rigor and memory", ["/gold-standard", "/qc-team", "/methods-audit", "/rigor-check",
+    ("Rigor and memory", ["/gold-standard", "/qc-team", "/claim-audit", "/methods-audit", "/rigor-check",
                           "/research-memory", "/recall", "/retro"]),
 ]
 SKILLS_TITLE = "Wren — {n} skills"
@@ -159,7 +159,7 @@ def build_pipeline() -> str:
 
     desc = ("A 14-phase pipeline. Analysis: 1 Scope, 2 Data, 3 Explore, 4 Methods, 5 Build, "
             "6 QC (/qc-team). Phase 7 Freeze (/gold-standard) is a gate: no writing until the analysis is frozen. "
-            "Writing: 8 Draft (/draft), 9 Figures (/figure), 10 Review, 11 QC draft, "
+            "Writing: 8 Draft (/draft), 9 Figures (/figure), 10 Review, 11 QC draft (/claim-audit), "
             "12 Submit (/cover-letter), 13 Revise (/revision-response), 14 Publish.")
     return wrap(W, H, "Wren 14-phase paper pipeline", desc, body)
 

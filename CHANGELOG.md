@@ -7,6 +7,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions are int
 
 ### Added
 - Claim-audit tooling in `scripts/audit/` (#8): an append-only claim ledger with a model-free submission gate (`ledger.py`), manuscript freeze and extraction (`freeze_docx.py`), mechanical claim extraction (`extract_claims.py`), deterministic pre-verification (`verify_mechanical.py`), residual sharding (`preshard_claims.py`), a doc-gen literal scanner (`scan_docgen_literals.py`) and an absence probe (`absence_probe.sh`). The `/claim-audit` skill that drives them follows in a later release.
+- `/claim-audit` (#8): the pre-submission audit skill, with its sub-agent prompt templates (`.claude/skills/claim-audit/PROMPTS.md`), `scripts/audit/collect_results.py` (a deterministic collector that decides coverage and verdicts from sub-agent result files: the enumeration check, candidate findings, the two-lens refuter panel and final verdicts), and a [claim audit guide](docs/guides/claim-audit.md). Sub-agents are ad-hoc Agent-tool dispatches with models pinned by tier name; the skill shows the dispatch plan and asks once before dispatching. Not yet run on a real manuscript.
 
 ## [0.12.1] - 2026-11-23
 
