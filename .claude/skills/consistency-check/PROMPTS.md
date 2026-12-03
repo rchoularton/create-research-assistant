@@ -74,7 +74,8 @@ Rules for the file, which a script checks and rejects as a whole if any is broke
 - `canonical.source` must start with the `path` of a canonical source in your input block (a file
   inside a listed folder is fine), followed by the line, row or field, for example
   `papers/paper-a/gold_standard/table.csv, row 4`. For a terminology finding whose reference is the
-  `key_terms` list, the source is exactly `domain.key_terms`. A source that is not in your input
+  `key_terms` list, the source is `domain.key_terms`, optionally followed by a non-alphanumeric
+  character and the entry, for example `domain.key_terms, entry 1`. A source that is not in your input
   block is rejected.
 - `canonical` is null when no canonical source in the input block covers the point. Never invent
   a canonical value, and never pick the value of one paper as canonical because it looks right.

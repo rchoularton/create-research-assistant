@@ -181,5 +181,18 @@ def test_prompts_cover_default_sources_conflicting_sources_and_the_source_prefix
     assert "origin `default` is one paper's frozen gold standard" in p
     assert "same quantity from the same data" in p and "same analysis" in p
     assert "two canonical sources give different values" in p and "names both sources and both values" in p
-    assert "`canonical.source` must start with the `path`" in p and "exactly `domain.key_terms`" in p
+    assert "`canonical.source` must start with the `path`" in p
     assert "`origin` and `paper_id`" in p
+
+
+def test_step_5_stops_on_an_error_line_without_rerunning():
+    s5 = step(5)
+    assert "starts with `error:`" in s5 and "names\nno dimension" in s5
+    assert "Do not\nrerun any analyst" in s5 or "**Do not\nrerun any analyst.**" in s5
+    assert "draft changed since the plan" in s5 and "starts again from Step 1" in s5
+    assert s5.index("starts with `error:`") < s5.index("Rerun each failed analyst once")
+
+
+def test_prompt_key_terms_rule_matches_the_script():
+    p = prompts()
+    assert "`domain.key_terms`, optionally followed by a non-alphanumeric" in p and "domain.key_terms, entry 1" in p

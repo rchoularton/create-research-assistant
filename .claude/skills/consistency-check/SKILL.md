@@ -111,7 +111,12 @@ writes one JSON file at its `result_file` and nothing else.
 python3 scripts/audit/consistency_check.py check --run-dir <run_dir>
 ```
 
-Exit 1 means a dimension's file is missing or invalid; the output names the dimension and every
+If the output starts with `error:`, `check` stopped before judging any file and the message names
+no dimension (a draft changed since the plan, a missing plan, a draft never converted). **Do not
+rerun any analyst.** Show the message and stop. For a changed draft, tell the author the analysts
+read the earlier text, so the run starts again from Step 1.
+
+Otherwise, exit 1 means a dimension's file is missing or invalid; the output names the dimension and every
 problem. A file is accepted whole or not at all. **Rerun each failed analyst once**: dispatch it
 again with the same prompt plus the exact error lines `check` printed for that dimension (each
 line names the file, the finding, the field and the rule; copy them without the leading dash),

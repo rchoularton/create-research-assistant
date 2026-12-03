@@ -180,20 +180,20 @@ def quote_in(value: str, normalised_text: str) -> bool:
     return False
 
 
-_MD_SPECIAL = set("`*_{}[]()#+-.!|~")
+_MD_SPECIAL = set("`*_[]")
 
 
 def md(text: str) -> str:
-    """Free text as plain text in Markdown: one line, backslash first, then every Markdown-active
-    character, with `<`, `>` and `&` as entities, so links, images and tags do not render."""
+    """Free text as inert text in Markdown, for fields rendered inline after a fixed prefix: one
+    line; backslash, backtick, `*`, `_`, `[` and `]` backslash-escaped; `<` as `&lt;`, `&` as
+    `&amp;`. So links, images, tags, emphasis and code do not render, while full stops, brackets,
+    hyphens and digits stay readable. `|` is escaped by `cell`, for table cells."""
     out = []
     for ch in one_line(text):
         if ch == "\\":
             out.append("\\\\")
         elif ch == "<":
             out.append("&lt;")
-        elif ch == ">":
-            out.append("&gt;")
         elif ch == "&":
             out.append("&amp;")
         elif ch in _MD_SPECIAL:
@@ -649,7 +649,8 @@ def allowed_sources(inputs: dict, dimension: str) -> list[str]:
 def source_ok(source: str, allowed: list[str]) -> bool:
     for a in allowed:
         if a == KEY_TERMS_SOURCE:
-            if source.strip() == a:
+            s = source.strip()
+            if s == a or (s.startswith(a) and not s[len(a)].isalnum() and s[len(a)] != "_"):
                 return True
         elif source.startswith(a):
             rest = source[len(a):]

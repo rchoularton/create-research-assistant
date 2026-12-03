@@ -921,7 +921,7 @@ def test_key_terms_count_as_a_covering_source_for_terminology(proj):
     ok = finding(severity="high", canonical={"value": "response rate", "source": "domain.key_terms"})
     put(proj, "terminology", [ok])
     assert check(proj)[0] == 0
-    bad = finding(severity="high", canonical={"value": "x", "source": "domain.key_terms, entry 2"})
+    bad = finding(severity="high", canonical={"value": "x", "source": "domain.key_termsX"})
     put(proj, "terminology", [bad])
     rc, out, _ = check(proj)
     assert rc == 1 and "canonical.source: must begin with the path" in out and "domain.key_terms" in out
@@ -1157,7 +1157,7 @@ def test_free_text_renders_as_plain_text(planned):
     body = text.split("## Statistics findings")[1].split("\n---\n")[0]
     for live in ("[click](", "![img](", "<b>", "<script>", "a&b", " *i* ", "`c`"):
         assert live not in body, live
-    assert "\\[click\\]\\(http://x\\.example\\)" in body and "&lt;b&gt;bold&lt;/b&gt;" in body and "a&amp;b" in body
+    assert "\\[click\\](http://x.example)" in body and "&lt;b>bold&lt;/b>" in body and "a&amp;b" in body
     assert md_roundtrip_safe(body)
 
 
@@ -1265,3 +1265,43 @@ def test_script_and_skill_files_hold_no_line_separator_characters_and_the_script
 def test_docs_example_is_neutral():
     doc = (REPO_ROOT / "docs" / "configuration.md").read_text(encoding="utf-8")
     assert "references/glossary.md" in doc and "house glossary" in doc and "labels.py" not in doc
+
+
+# ============================== fix round 2 ===================================
+
+def test_plain_text_is_left_readable():
+    text = ("The papers differ. See references/glossary.md (section 2.1) for the 3.5% rate - it is 12.5, "
+            "not 12-5! Item #3 + more > less.")
+    assert CC.md(text) == text
+    assert CC.cell("a.b (c) - d") == "a.b (c) - d" and CC.cell("a | b") == "a \\| b"
+
+
+def test_inert_text_escape_set_is_exact():
+    assert CC.md("\\ ` * _ [ ] < &") == "\\\\ \\` \\* \\_ \\[ \\] &lt; &amp;"
+    for live in ("[a](http://x.example)", "![i](http://x.example/p.png)", "<b>t</b>", "*e*", "`c`", "_u_"):
+        out = CC.md(live)
+        assert "[a](" not in out and "![i](" not in out and "<b>" not in out
+        assert "*e*" not in out and "`c`" not in out and "_u_" not in out
+
+
+def test_report_renders_a_plain_explanation_unchanged_and_markup_inert(planned):
+    plain = "The papers differ. See references/glossary.md (section 2.1); the rate is 3.5 - not 3-5."
+    f = finding(explanation=plain, title="rate (3.5)", suggestion="Use 3.5. Then re-run.")
+    assert stats_only(planned, [f])[0] == 0 and report(planned)[0] == 0
+    text = (planned / "papers" / f"consistency_check_{DAY}.md").read_text(encoding="utf-8")
+    assert f"- Issue: {plain}\n" in text and "### S1 [medium] rate (3.5)" in text
+    assert "Use 3.5. Then re-run." in text and "\\." not in text
+
+
+@pytest.mark.parametrize("source,ok", [
+    ("domain.key_terms", True), ("domain.key_terms, entry 1", True), ("domain.key_terms: entry 1", True),
+    ("domain.key_terms entry 1", True), ("domain.key_terms_extra", False), ("domain.key_termsX", False),
+    ("domain.key_terms2", False), ("other.key_terms", False)])
+def test_key_terms_source_rule(proj, source, ok):
+    set_config(proj, 'domain:\n  key_terms: ["response rate"]\n')
+    assert plan(proj)[0] == 0
+    put(proj, "statistics", [])
+    put(proj, "framing", [])
+    put(proj, "terminology", [finding(severity="high", canonical={"value": "response rate", "source": source})])
+    rc, out, _ = check(proj)
+    assert (rc == 0) is ok, out
