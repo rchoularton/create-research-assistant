@@ -52,6 +52,7 @@ def load_plan(root):
 
 
 def set_config(root, text):
+    pytest.importorskip("yaml")  # CI's test job may not install PyYAML; the script needs it only for a config file
     (root / "research-config.yml").write_text(text, encoding="utf-8")
 
 
