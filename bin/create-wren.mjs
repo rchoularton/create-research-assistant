@@ -210,6 +210,9 @@ project:
 domain:
   key_terms: []
 
+consistency:
+  canonical_sources: []
+
 journals:
   default: ${yamlDq(journal)}
   targets: []

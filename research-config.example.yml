@@ -38,6 +38,17 @@ paths:
   # Use absolute paths or ~ home-relative. Leave empty for none.
   protected_write_paths: []           # e.g. ["~/OneDrive/Manuscripts"]
 
+# --- Cross-paper consistency (/consistency-check) -----------------------------
+# Needs two or more papers with a draft. Each entry names a file or folder that is the
+# canonical reference for terminology, statistics or both; a bare string means "both".
+# Paths are relative to the project root, absolute, or start with ~.
+# Defaults apply per dimension. If no entry covers statistics, each paper's non-empty
+# gold_standard/ folder is canonical for statistics; if no entry covers terminology,
+# domain.key_terms is the terminology reference. An entry replaces the default only for
+# the dimension it covers.
+consistency:
+  canonical_sources: []   # each: {path: "...", covers: terminology | statistics | both, note: "..."}
+
 # --- Research database -------------------------------------------------------
 # backend options:
 #   files          Tier 0 (default) — Markdown/CSV/JSON in `data/`, no server

@@ -28,9 +28,9 @@ Every paper runs through a **14-phase pipeline** with one hard gate: **no prose 
 
 ## Your research toolkit
 
-Twenty-two skills — each a slash-command you type in Claude Code — grouped by the job they do. Full one-line descriptions are in [Skills](#skills) below.
+Twenty-three skills — each a slash-command you type in Claude Code — grouped by the job they do. Full one-line descriptions are in [Skills](#skills) below.
 
-![Wren's 22 skills in four groups: Orient, Discover, Write and submit, and Rigor and memory.](assets/diagrams/skills.svg)
+![Wren's 23 skills in four groups: Orient, Discover, Write and submit, and Rigor and memory.](assets/diagrams/skills.svg)
 
 ---
 
@@ -73,16 +73,16 @@ Then open the folder in Claude Code and run `/setup wren` — a guided tour that
 
 ## Skills
 
-Type these in Claude Code once the project is open. All 22 ship in the box:
+Type these in Claude Code once the project is open. All 23 ship in the box:
 
 | | |
 |---|---|
 | **Orient & manage** | `/research` (workspace entry point) · `/paper` (portfolio: status, resume, start a paper) · `/setup wren` (guided onboarding) · `/setup` (reconfigure) |
 | **Write & submit** | `/draft` (analysis → prose) · `/cover-letter` · `/revision-response` · `/ref-check` (validate citations) · `/peer-review` · `/figure` (figure design → critique loop) |
 | **Discover** | `/literature-scan` (recent work, scooping risk, citation gaps) · `/lit-digest` (weekly cross-paper sweep → digest) · `/zotero-audit` (library hygiene) · `/pdf-fill` (attach open-access PDFs) · `/librarian-team` (weekly library audit + discovery, approval queue) |
-| **Rigor & memory** | `/gold-standard` (Phase-7 freeze) · `/qc-team` (3-agent adversarial QC) · `/claim-audit` (pre-submission claim audit) · `/rigor-check` (mid-task self-audit) · `/methods-audit` (script QC) · `/research-memory` (query/log corpus memory) · `/recall` (search session logs) · `/retro` (capture a learning) |
+| **Rigor & memory** | `/gold-standard` (Phase-7 freeze) · `/qc-team` (3-agent adversarial QC) · `/claim-audit` (pre-submission claim audit) · `/consistency-check` (cross-paper terminology, statistics and framing) · `/rigor-check` (mid-task self-audit) · `/methods-audit` (script QC) · `/research-memory` (query/log corpus memory) · `/recall` (search session logs) · `/retro` (capture a learning) |
 
-Some skills — like `/qc-team`, `/claim-audit`, `/figure`, `/peer-review` and `/librarian-team` — spin up background sub-agents to run adversarial review, claim verification, figure critique and library audit loops. What's next is on the [roadmap](https://rchoularton.github.io/wren/roadmap/).
+Some skills — like `/qc-team`, `/claim-audit`, `/consistency-check`, `/figure`, `/peer-review` and `/librarian-team` — spin up background sub-agents to run adversarial review, claim verification, cross-paper consistency, figure critique and library audit loops. What's next is on the [roadmap](https://rchoularton.github.io/wren/roadmap/).
 
 ---
 

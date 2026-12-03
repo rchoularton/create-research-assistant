@@ -4,7 +4,7 @@ Issues and PRs are welcome. Full contributor setup and workflow details live in 
 
 ## Good first contributions
 
-- **Planned roadmap items** — the next work is in the Planned table of the [Roadmap](roadmap.md): `/code-capsule`, journal-submission-prep and reference-manager agents, and `/consistency-check` (0.13), then the later releases listed there.
+- **Planned roadmap items** — the next work is in the Planned table of the [Roadmap](roadmap.md): `/code-capsule`, journal-submission-prep and reference-manager agents (0.13), then the later releases listed there.
 - **Adding database or reference adapters** — a community SQLite/DuckDB MCP, a Mendeley REST API wrapper (see [References & integrations](guides/references.md)), or support for another backend tier.
 - **Building the automated corpus-memory ingestion engine** — the Zotero-coupled nightly job described in [Corpus memory](guides/corpus-memory.md#the-automated-zotero-ingestion-module-future-advanced) is documented but intentionally not shipped in v1.
 - **Scheduled jobs tooling** — headless nightly/weekly tasks (notifications, digests), per `research-config.yml`'s `scheduler` block.
