@@ -37,7 +37,7 @@ jobs:
 
       - name: Run tests
         run: |
-          python3 -m pip install --quiet -r requirements-dev.txt python-docx
+          python3 -m pip install --quiet -r requirements-dev.txt python-docx pyyaml
           npm run test
 
       - name: Install PyYAML (renderer dependency)

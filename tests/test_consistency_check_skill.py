@@ -31,7 +31,7 @@ def step(n):
 
 
 def test_frontmatter():
-    yaml = pytest.importorskip("yaml")
+    import yaml
     head = skill().split("\n---\n", 1)[0][4:]
     meta = yaml.safe_load(head)
     assert meta["name"] == "consistency-check" and meta["user-invocable"] is True
@@ -165,3 +165,21 @@ def test_rerun_passes_the_exact_error_lines_and_the_prompt_states_the_severity_r
 def test_defaults_are_described_per_dimension():
     s1 = step(1)
     assert "per dimension" in s1 and "`configured`\nor `default`" in s1
+
+
+def test_skill_describes_run_folders_and_the_full_normalisation():
+    s1, s6 = step(1), step(6)
+    assert "`<date>-2`" in s1 and "never overwritten" in s1 and "only an earlier plan" in s1
+    for needle in ("NFKC", "soft hyphens", "curly quotes", "U+2010 to\nU+2015, U+2212", "footnote references",
+                   "backslash escaping punctuation", "whole text", "`1,204`"):
+        assert needle in s6, needle
+    assert CC.NORMALISATION_TEXT.count("U+2010 to U+2015") == 1
+
+
+def test_prompts_cover_default_sources_conflicting_sources_and_the_source_prefix_rule():
+    p = prompts()
+    assert "origin `default` is one paper's frozen gold standard" in p
+    assert "same quantity from the same data" in p and "same analysis" in p
+    assert "two canonical sources give different values" in p and "names both sources and both values" in p
+    assert "`canonical.source` must start with the `path`" in p and "exactly `domain.key_terms`" in p
+    assert "`origin` and `paper_id`" in p

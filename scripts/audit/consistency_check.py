@@ -66,7 +66,8 @@ ANALYST_ROUTE = {
     "framing": ("critique", "opus", "high"),
 }
 IGNORED_FILES = {".gitkeep", ".DS_Store"}
-LINE_SEPARATORS = {" ": "\\u2028", " ": "\\u2029", "\u0085": "\\u0085"}
+KEY_TERMS_SOURCE = "domain.key_terms"
+LINE_SEPARATORS = {"\u2028": "\\u2028", "\u2029": "\\u2029", "\u0085": "\\u0085"}
 LIMIT_NOTE = ("Known limit: each analyst reads every draft in one pass; there is no chunking. "
               "A portfolio too large for one pass is not handled.")
 
@@ -107,7 +108,7 @@ def size_of(path: Path) -> int:
 
 def one_line(text: str) -> str:
     """Collapse any whitespace run, including U+2028/2029/0085, to one space."""
-    return re.sub(r"[\s  \u0085]+", " ", str(text)).strip()
+    return re.sub(r"[\s\u2028\u2029\u0085]+", " ", str(text)).strip()
 
 
 def quote(text: str) -> str:
@@ -121,23 +122,95 @@ def quote(text: str) -> str:
     return s
 
 
+NORMALISATION_TEXT = (
+    "Unicode NFKC; soft hyphens removed; curly single and double quotes made straight; the dash and "
+    "minus family (U+2010 to U+2015, U+2212) made `-`; footnote references of the form `[^label]` removed; "
+    "a backslash escaping a punctuation character removed; `*`, `_` and backticks removed; every whitespace "
+    "run (line breaks, U+00A0, U+2028, U+2029, U+0085 included) collapsed to one space; case-folded. "
+    "A value matches only as whole text: the character before and after it may not continue a word or "
+    "number, and a digit run may not be the middle of a longer number such as 1,204 or 0.051. "
+    "No fuzzy matching, no thousands-separator folding, no de-hyphenation across line breaks, no table parsing.")
+
+_QUOTES = {"\u2018": "'", "\u2019": "'", "\u201a": "'", "\u201b": "'",
+           "\u201c": '"', "\u201d": '"', "\u201e": '"', "\u201f": '"'}
+_DASHES = {chr(c): "-" for c in (*range(0x2010, 0x2016), 0x2212)}
+_FOLD = str.maketrans({**_QUOTES, **_DASHES, "\u00ad": None})
+
+
 def normalise(text: str) -> str:
-    """The only normalisation applied before a quoted value is looked up in a draft: Unicode
-    NFKC, strip Markdown emphasis markers (* _ `), collapse every whitespace run (line breaks,
-    U+00A0, U+2028, U+2029, U+0085 included) to one space, then case-fold. No fuzzy matching."""
-    s = unicodedata.normalize("NFKC", str(text))
+    """The only normalisation applied, on both sides, before a quoted value is looked up in a draft.
+
+    Unicode NFKC; soft hyphens removed; curly quotes to straight; the dash and minus family
+    (U+2010 to U+2015, U+2212) to `-`; footnote references `[^label]` removed; a backslash that
+    escapes a punctuation character removed; `*`, `_` and backticks removed; every whitespace run
+    (line breaks, U+00A0, U+2028, U+2029, U+0085 included) collapsed to one space; case-folded.
+    Nothing else: no thousands-separator folding, no de-hyphenation, no table parsing, no fuzzy match."""
+    s = unicodedata.normalize("NFKC", str(text)).translate(_FOLD)
+    s = re.sub(r"\[\^[^\]\s]+\]", "", s)
+    s = re.sub(r"\\([!-/:-@\[-`{-~])", r"\1", s)
     s = re.sub(r"[*_`]", "", s)
     s = re.sub(r"[\s\u00a0\u2028\u2029\u0085]+", " ", s).strip()
     return s.casefold()
 
 
 def quote_in(value: str, normalised_text: str) -> bool:
+    """Whole-text match of the normalised value in the normalised draft text, at any occurrence.
+
+    A value that starts or ends with a letter or digit must not continue a word or number on that
+    side; a digit run may not sit inside a longer number (1,204 or 0.051). A full stop after the
+    value still matches."""
     v = normalise(value)
-    return bool(v) and v in normalised_text
+    if not v:
+        return False
+    t, n, i = normalised_text, len(v), normalised_text.find(v)
+    while i != -1:
+        j = i + n
+        ok = True
+        if v[0].isalnum() and i > 0 and t[i - 1].isalnum():
+            ok = False
+        if ok and v[-1].isalnum() and j < len(t) and t[j].isalnum():
+            ok = False
+        if ok and v[0].isdigit() and i >= 2 and t[i - 1] in ".," and t[i - 2].isdigit():
+            ok = False
+        if ok and v[-1].isdigit() and j + 1 < len(t) and t[j] in ".," and t[j + 1].isdigit():
+            ok = False
+        if ok:
+            return True
+        i = t.find(v, i + 1)
+    return False
+
+
+_MD_SPECIAL = set("`*_{}[]()#+-.!|~")
+
+
+def md(text: str) -> str:
+    """Free text as plain text in Markdown: one line, backslash first, then every Markdown-active
+    character, with `<`, `>` and `&` as entities, so links, images and tags do not render."""
+    out = []
+    for ch in one_line(text):
+        if ch == "\\":
+            out.append("\\\\")
+        elif ch == "<":
+            out.append("&lt;")
+        elif ch == ">":
+            out.append("&gt;")
+        elif ch == "&":
+            out.append("&amp;")
+        elif ch in _MD_SPECIAL:
+            out.append("\\" + ch)
+        else:
+            out.append(ch)
+    return "".join(out)
+
+
+def code(text: str) -> str:
+    """Identifiers and paths: a code span, or escaped text when the text itself holds a backtick."""
+    s = one_line(text)
+    return md(s) if "`" in s else "`" + s.replace("|", "\\|") + "`"
 
 
 def cell(text: str) -> str:
-    return one_line(text).replace("|", "\\|")
+    return md(text).replace("|", "\\|")
 
 
 def parse_date(text: str | None) -> str:
@@ -284,11 +357,39 @@ def choose_draft(files: list[Path]) -> Path | None:
 
 
 def has_gold_standard(paper_dir: Path) -> bool:
+    """A non-empty gold_standard/: at least one file that is not a placeholder, a dotfile or cache."""
     gs = paper_dir / "gold_standard"
-    return gs.is_dir() and any(p.is_file() and p.name not in IGNORED_FILES for p in gs.rglob("*"))
+    if not gs.is_dir():
+        return False
+    for p in gs.rglob("*"):
+        parts = p.relative_to(gs).parts
+        if p.is_file() and p.name not in IGNORED_FILES and not any(x.startswith(".") or x == "__pycache__" for x in parts):
+            return True
+    return False
 
 
 # --------------------------------------------------------------------- plan --
+
+def has_results(d: Path) -> bool:
+    res = d / "results"
+    return (d / "findings.json").exists() or (res.is_dir() and any(res.glob("*.json")))
+
+
+def choose_run_dir(root: Path, day: str) -> tuple[str, str]:
+    """The dated run folder, or the next free <date>-2, <date>-3 ... when the dated one already
+    holds analyst results or a findings file (an earlier run is never overwritten). A folder with
+    only plan.json is reused and cleared."""
+    for n in range(1, 1000):
+        name = day if n == 1 else f"{day}-{n}"
+        d = root / RUN_BASE / name
+        if not has_results(d):
+            if n == 1:
+                return rel(d, root), (f"{name} is new or holds only an earlier plan, so it is used (and cleared)"
+                                      if d.exists() else f"{name} is new")
+            return rel(d, root), (f"{day} already holds results or findings from an earlier run; "
+                                  f"using {name} so they are kept")
+    raise Fail(f"no free run folder for {day} under {RUN_BASE.as_posix()}/")
+
 
 def build_plan(root: Path, focus: str | None, flags: dict, overrides: list[str],
                converted: list[str], day: str) -> dict:
@@ -344,6 +445,7 @@ def build_plan(root: Path, focus: str | None, flags: dict, overrides: list[str],
         newer = sorted(p.name for p in files if p != chosen and p.stat().st_mtime_ns > chosen.stat().st_mtime_ns)
         papers.append({
             "paper_id": pid, "draft": rel(chosen, root), "read_path": rel(read, root) if read else None,
+            "read_sha256": sha256_file(read) if read else None,
             "needs_conversion": needs and read is None, "chosen_by": "override" if pid in over else "newest",
             "candidates": sorted(p.name for p in files), "newer_not_chosen": newer,
         })
@@ -365,29 +467,37 @@ def build_plan(root: Path, focus: str | None, flags: dict, overrides: list[str],
         if not p.exists():
             errors.append(f"canonical source not found: {e['path']}")
             continue
-        canonical.append({**e, "path": rel(p, root), "origin": "configured", "bytes": size_of(p)})
+        canonical.append({**e, "path": rel(p, root), "origin": "configured", "paper_id": None, "bytes": size_of(p)})
     # Defaults are per dimension: a configured entry covering a dimension replaces its default.
     stats_ref = "configured" if any(e["covers"] in ("statistics", "both") for e in entries) else "default"
     terms_ref = "configured" if any(e["covers"] in ("terminology", "both") for e in entries) else "default"
-    if stats_ref == "default":
-        for pid in ids:
-            if has_gold_standard(root / "papers" / pid):
-                gs = root / "papers" / pid / "gold_standard"
+    not_used = []
+    for pid in ids:
+        if has_gold_standard(root / "papers" / pid):
+            gs = root / "papers" / pid / "gold_standard"
+            if stats_ref == "default":
                 canonical.append({"path": rel(gs, root), "covers": "statistics",
                                   "note": f"frozen gold standard of {pid}", "origin": "default",
-                                  "bytes": size_of(gs)})
+                                  "paper_id": pid, "bytes": size_of(gs)})
+            else:
+                not_used.append({"path": rel(gs, root),
+                                 "reason": "a configured source covers statistics, so the default is not used"})
+    if terms_ref == "configured" and key_terms:
+        not_used.append({"path": "domain.key_terms",
+                         "reason": "a configured source covers terminology, so the default is not used"})
     if errors:
         raise Fail(*errors)
 
     dims = [d for d in DIMENSIONS if
             (flags["all"] or not (flags["terms"] or flags["stats"])
              or (d == "terminology" and flags["terms"]) or (d == "statistics" and flags["stats"]))]
-    run_dir = rel(root / RUN_BASE / day, root)
+    run_dir, run_note = choose_run_dir(root, day)
     use_terms = key_terms if terms_ref == "default" else []
     analysts = []
     for d in dims:
         tier, model, effort = ANALYST_ROUTE[d]
-        srcs = [{"path": c["path"], "covers": c["covers"], "note": c["note"]} for c in canonical
+        srcs = [{"path": c["path"], "covers": c["covers"], "note": c["note"], "origin": c["origin"],
+                 "paper_id": c["paper_id"]} for c in canonical
                 if d != "framing" and c["covers"] in (d, "both")]
         inputs = {"dimension": d,
                   "papers": [{"paper_id": p["paper_id"], "read_path": p["read_path"]} for p in papers],
@@ -408,6 +518,7 @@ def build_plan(root: Path, focus: str | None, flags: dict, overrides: list[str],
         "config": {"file": CONFIG_NAME, "found": cfg_found, "statistics_reference": stats_ref,
                    "terminology_reference": terms_ref,
                    "configured_entries": len(entries), "key_terms": len(key_terms)},
+        "run_folder_note": run_note, "defaults_not_used": not_used,
         "papers": papers, "skipped": skipped, "canonical": canonical,
         "analysts": analysts, "total_bytes": total,
         "ready": all(not p["needs_conversion"] for p in papers),
@@ -417,7 +528,7 @@ def build_plan(root: Path, focus: str | None, flags: dict, overrides: list[str],
 def print_plan(plan: dict) -> None:
     out = print
     out(f"Consistency check plan, {plan['date']}")
-    out(f"Run folder: {plan['run_dir']}")
+    out(f"Run folder: {plan['run_dir']} ({plan['run_folder_note']})")
     cfg = plan["config"]
     if not cfg["found"]:
         out(f"Config: no {CONFIG_NAME}; treated as an empty canonical-source list.")
@@ -442,6 +553,8 @@ def print_plan(plan: dict) -> None:
             out(f"      note: newer file(s) not chosen: {', '.join(p['newer_not_chosen'])}")
     for s in plan["skipped"]:
         out(f"  skipped {s['paper_id']}: {s['reason']}")
+    for u in plan["defaults_not_used"]:
+        out(f"Default not used: {u['path']} ({u['reason']})")
     out("\nCanonical sources:")
     if not plan["canonical"]:
         out("  none: disagreements are reported with no canonical value")
@@ -503,12 +616,55 @@ def nonempty_str(v) -> bool:
     return isinstance(v, str) and bool(v.strip())
 
 
-def validate_result(data, dimension: str, paper_ids: set[str], has_canonical: bool,
+def encodable(s: str) -> bool:
+    try:
+        s.encode("utf-8")
+        return True
+    except UnicodeEncodeError:
+        return False
+
+
+def text_rule(v, required: bool = True) -> str | None:
+    """None when v is a usable string, else the rule it breaks (checked before anything else
+    touches the value, so a wrong type can never raise)."""
+    if not isinstance(v, str):
+        return "must be a string"
+    if required and not v.strip():
+        return "is required and must be a non-empty string"
+    if not encodable(v):
+        return "contains a lone surrogate, which is not valid UTF-8 text"
+    return None
+
+
+def allowed_sources(inputs: dict, dimension: str) -> list[str]:
+    """What `canonical.source` may begin with for an analyst: the path of a canonical source it was
+    given (a file under a listed folder qualifies), or exactly domain.key_terms for terminology
+    when the key terms were passed to it."""
+    srcs = [s["path"] for s in inputs["canonical_sources"]]
+    if dimension == "terminology" and inputs.get("key_terms"):
+        srcs.append(KEY_TERMS_SOURCE)
+    return srcs
+
+
+def source_ok(source: str, allowed: list[str]) -> bool:
+    for a in allowed:
+        if a == KEY_TERMS_SOURCE:
+            if source.strip() == a:
+                return True
+        elif source.startswith(a):
+            rest = source[len(a):]
+            if rest == "" or rest[0] in "/:#,;( [":
+                return True
+    return False
+
+
+def validate_result(data, dimension: str, paper_ids: set[str], allowed: list[str],
                     fname: str = "") -> tuple[list[dict], list[str]]:
     """The findings of one result file and the errors; one error rejects the whole file.
 
     Each error is one line naming the file, the finding index, the field and the rule, so the
-    skill can hand those exact lines to the analyst on its one rerun."""
+    skill can hand those exact lines to the analyst on its one rerun. Every value is type-checked
+    before it is compared with anything."""
     errors: list[str] = []
 
     def err(where: str, field: str, rule: str) -> None:
@@ -516,34 +672,43 @@ def validate_result(data, dimension: str, paper_ids: set[str], has_canonical: bo
 
     if not isinstance(data, dict):
         return [], [f"{fname}, top level, field (the whole file): must be a JSON object"]
-    extra = sorted(k for k in data if k not in ("dimension", "findings"))
+    extra = sorted(str(k) for k in data if k not in ("dimension", "findings"))
     if extra:
         err("top level", ", ".join(extra), "unknown top-level field(s)")
     if data.get("dimension") != dimension:
-        err("top level", "dimension", f"must be {dimension!r}, got {data.get('dimension')!r}")
+        err("top level", "dimension", f"must be {dimension!r}, got {str(data.get('dimension'))[:40]!r}")
     raw = data.get("findings")
     if not isinstance(raw, list):
         err("top level", "findings", "must be a list")
         return [], errors
+    if allowed:
+        names = ", ".join(allowed)
+        no_source_rule = (f"must begin with the path of a canonical source given to this analyst "
+                          f"({names}), then the line, row or field")
+    else:
+        no_source_rule = (f"must be null: the plan lists no canonical source covering {dimension}"
+                          + (" and domain.key_terms is empty" if dimension == "terminology" else ""))
     clean = []
     for i, f in enumerate(raw, 1):
         w = f"finding {i}"
         if not isinstance(f, dict):
             err(w, "(the finding)", "must be an object")
             continue
-        extra = sorted(k for k in f if k not in ("title", "severity", "papers", "canonical", "explanation", "suggestion"))
+        extra = sorted(str(k) for k in f if k not in ("title", "severity", "papers", "canonical", "explanation", "suggestion"))
         if extra:
             err(w, ", ".join(extra), "unknown field(s)")
         for k in ("title", "explanation"):
-            if not nonempty_str(f.get(k)):
-                err(w, k, "is required and must be a non-empty string")
+            r = text_rule(f.get(k))
+            if r:
+                err(w, k, r)
         sug = f.get("suggestion", "")
-        if not isinstance(sug, str):
-            err(w, "suggestion", "must be a string")
+        r = text_rule(sug, required=False)
+        if r:
+            err(w, "suggestion", r)
             sug = ""
         sev = f.get("severity")
-        if sev not in SEVERITIES:
-            err(w, "severity", f"must be one of {', '.join(SEVERITIES)}, got {sev!r}")
+        if not isinstance(sev, str) or sev not in SEVERITIES:
+            err(w, "severity", f"must be one of {', '.join(SEVERITIES)}, got {str(sev)[:40]!r}")
         entries = f.get("papers")
         ok_entries, seen = [], set()
         if not isinstance(entries, list) or not entries:
@@ -554,26 +719,40 @@ def validate_result(data, dimension: str, paper_ids: set[str], has_canonical: bo
                 if not isinstance(e, dict):
                     err(ew, "(the entry)", "must be an object")
                     continue
-                extra = sorted(k for k in e if k not in ("paper_id", "value", "location"))
+                extra = sorted(str(k) for k in e if k not in ("paper_id", "value", "location"))
                 if extra:
                     err(ew, ", ".join(extra), "unknown field(s)")
-                if e.get("paper_id") not in paper_ids:
-                    err(ew, "paper_id", f"{e.get('paper_id')!r} is not a paper in the plan")
+                pid = e.get("paper_id")
+                if not isinstance(pid, str):
+                    err(ew, "paper_id", "must be a string")
+                elif pid not in paper_ids:
+                    err(ew, "paper_id", f"{pid[:60]!r} is not a paper in the plan")
+                else:
+                    seen.add(pid)
+                bad = False
                 for k in ("value", "location"):
-                    if not nonempty_str(e.get(k)):
-                        err(ew, k, "is required and must be a non-empty string")
-                if isinstance(e.get("paper_id"), str):
-                    seen.add(e["paper_id"])
-                if all(nonempty_str(e.get(k)) for k in ("paper_id", "value", "location")):
-                    ok_entries.append({"paper_id": e["paper_id"], "value": e["value"], "location": e["location"]})
+                    r = text_rule(e.get(k))
+                    if r:
+                        err(ew, k, r)
+                        bad = True
+                if not bad and isinstance(pid, str) and pid in paper_ids:
+                    ok_entries.append({"paper_id": pid, "value": e["value"], "location": e["location"]})
         canon = f.get("canonical")
+        canon_ok = None
         if canon is not None:
-            if not isinstance(canon, dict) or sorted(canon) != ["source", "value"] \
-                    or not nonempty_str(canon.get("value")) or not nonempty_str(canon.get("source")):
-                err(w, "canonical", "must be null or an object with non-empty value and source")
-                canon = None
-            elif not has_canonical:
-                err(w, "canonical", f"must be null: the plan lists no canonical source covering {dimension}")
+            if not isinstance(canon, dict) or set(canon) != {"source", "value"}:
+                err(w, "canonical", "must be null or an object with exactly value and source")
+            else:
+                rv, rs = text_rule(canon["value"]), text_rule(canon["source"])
+                if rv:
+                    err(w, "canonical.value", rv)
+                if rs:
+                    err(w, "canonical.source", rs)
+                if not rv and not rs:
+                    if not source_ok(canon["source"], allowed):
+                        err(w, "canonical.source" if allowed else "canonical", no_source_rule)
+                    else:
+                        canon_ok = {"value": canon["value"], "source": canon["source"]}
         if len(seen) < 2 and canon is None and isinstance(entries, list) and entries:
             err(w, "papers", "needs at least two papers, or one paper and a canonical value")
         if sev == "high" and canon is None:
@@ -582,13 +761,14 @@ def validate_result(data, dimension: str, paper_ids: set[str], has_canonical: bo
         if sev == "medium" and canon is not None:
             err(w, "severity", "medium means no canonical source settles it, so canonical must be null; "
                 "use high if it contradicts the canonical value")
-        clean.append({"title": f.get("title"), "severity": sev, "papers": ok_entries, "canonical": canon,
+        clean.append({"title": f.get("title"), "severity": sev, "papers": ok_entries, "canonical": canon_ok,
                       "explanation": f.get("explanation"), "suggestion": sug})
     return ([] if errors else clean), errors
 
 
 def read_drafts(root: Path, plan: dict) -> dict[str, str]:
-    """Normalised text of each paper's draft as read (the converted Markdown for Word or PDF)."""
+    """Normalised text of each paper's draft as read (the converted Markdown for Word or PDF).
+    A draft that changed since the plan is refused: the analysts read the earlier text."""
     texts, errors = {}, []
     for p in plan["papers"]:
         rp = p.get("read_path")
@@ -597,9 +777,14 @@ def read_drafts(root: Path, plan: dict) -> dict[str, str]:
             continue
         path = resolve_path(root, rp)
         try:
-            texts[p["paper_id"]] = normalise(path.read_text(encoding="utf-8", errors="replace"))
+            raw = path.read_bytes()
         except OSError:
             errors.append(f"{p['paper_id']}: draft not found or unreadable at check time: {rp}")
+            continue
+        if hashlib.sha256(raw).hexdigest() != p.get("read_sha256"):
+            errors.append(f"{p['paper_id']}: the draft changed since the plan ({rp}); run the plan again")
+            continue
+        texts[p["paper_id"]] = normalise(raw.decode("utf-8", errors="replace"))
     if errors:
         raise Fail(*errors, code=1)
     return texts
@@ -613,6 +798,10 @@ def mark_quotes(findings: list[dict], texts: dict[str, str]) -> None:
         f["quote_check"] = "all_found" if n == len(f["papers"]) else "none_found" if n == 0 else "some_missing"
 
 
+def invalid(d: str, errors: list[str]) -> dict:
+    return {"status": "not_run", "reason": "invalid", "errors": errors}
+
+
 def cmd_check(args, root: Path) -> int:
     run_dir = resolve_path(root, args.run_dir)
     (run_dir / "findings.json").unlink(missing_ok=True)
@@ -623,33 +812,48 @@ def cmd_check(args, root: Path) -> int:
     failures = 0
     for a in plan["analysts"]:
         d = a["dimension"]
-        path = resolve_path(root, a["result_file"])
-        has_canonical = bool(a["inputs"]["canonical_sources"])
+        rf = a["result_file"]
+        path = resolve_path(root, rf)
+        allowed = allowed_sources(a["inputs"], d)
         if not path.is_file():
-            result[d] = {"status": "not_run", "reason": "missing", "errors": [f"no result file at {a['result_file']}"]}
+            result[d] = {"status": "not_run", "reason": "missing", "errors": [f"no result file at {rf}"]}
+            failures += 1
+            continue
+        pre = f"{rf}, top level, field (the whole file)"
+        try:
+            raw = path.read_bytes()
+            data = json.loads(raw.decode("utf-8-sig"))
+        except OSError as e:
+            result[d] = invalid(d, [f"{pre}: cannot be read: {one_line(e.strerror or type(e).__name__)}"])
+            failures += 1
+            continue
+        except RecursionError:
+            result[d] = invalid(d, [f"{pre}: nested too deeply to read"])
+            failures += 1
+            continue
+        except ValueError as e:
+            result[d] = invalid(d, [f"{pre}: not valid JSON: {one_line(e)}"])
             failures += 1
             continue
         try:
-            data = json.loads(path.read_text(encoding="utf-8-sig"))
-        except (ValueError, UnicodeDecodeError) as e:
-            result[d] = {"status": "not_run", "reason": "invalid", "errors": [f"{a['result_file']}, top level, field (the whole file): not valid JSON: {one_line(e)}"]}
-            failures += 1
-            continue
-        findings, errors = validate_result(data, d, paper_ids, has_canonical, a["result_file"])
+            findings, errors = validate_result(data, d, paper_ids, allowed, rf)
+        except Exception as e:  # a result file must never crash the stage
+            findings, errors = [], [f"{pre}: could not be validated ({type(e).__name__})"]
         if errors:
-            result[d] = {"status": "not_run", "reason": "invalid", "errors": errors}
+            result[d] = invalid(d, errors)
             failures += 1
             continue
         mark_quotes(findings, texts)
         for n, f in enumerate(findings, 1):
             f["id"] = f"{ID_PREFIX[d]}{n}"
-        result[d] = {"status": "ran", "result_sha256": sha256_file(path), "findings": findings}
+        result[d] = {"status": "ran", "result_sha256": hashlib.sha256(raw).hexdigest(), "findings": findings}
     out = {"schema": 1, "plan_sha256": sha256_file(run_dir / "plan.json"), "dimensions": result}
     write_json(run_dir / "findings.json", out)
     for d, r in result.items():
         if r["status"] == "ran":
-            miss = sum(f["quote_check"] != "all_found" for f in r["findings"])
-            extra = f"; {miss} quote(s) not found in the draft" if miss else ""
+            miss = [f for f in r["findings"] if f["quote_check"] != "all_found"]
+            nq = sum(1 for f in miss for e in f["papers"] if not e["quote_found"])
+            extra = f"; {len(miss)} finding(s) with a quote not found in the draft ({nq} quote(s))" if miss else ""
             print(f"{d}: ok, {len(r['findings'])} finding(s){extra}")
         else:
             print(f"{d}: NOT COMPLETED ({r['reason']})")
@@ -658,8 +862,8 @@ def cmd_check(args, root: Path) -> int:
             if len(r["errors"]) > 60:
                 print(f"  - ... and {len(r['errors']) - 60} more")
     if failures:
-        print(f"\n{failures} of {len(result)} dimension(s) not completed. Rerun those analysts once; "
-              "if still failing, report the dimension as not run.")
+        print(f"\n{failures} of {len(result)} dimension(s) not completed. Rerun those analysts once, "
+              "passing them the error lines above; if still failing, report the dimension as not run.")
         return 1
     print(f"\nAll {len(result)} dimension(s) valid. Wrote {rel(run_dir / 'findings.json', root)}")
     return 0
@@ -667,26 +871,28 @@ def cmd_check(args, root: Path) -> int:
 
 # ------------------------------------------------------------------- report --
 
-def next_free(base: Path, day: str) -> Path:
-    n = 1
-    while True:
-        name = f"consistency_check_{day}" + ("" if n == 1 else f"-{n}") + ".md"
-        if not (base / name).exists():
-            return base / name
-        n += 1
-
-
-def write_new(base: Path, day: str, text: str) -> Path:
-    """Create the report with exclusive creation, so a report is never overwritten."""
+def publish(base: Path, day: str, data: bytes) -> Path:
+    """Create the report with exclusive creation, so a report is never overwritten. The bytes are
+    complete before the file is opened, and a failed write removes the partial file. The free-name
+    search uses lexists, so a dangling symlink counts as taken, and is bounded."""
     base.mkdir(parents=True, exist_ok=True)
-    while True:
-        path = next_free(base, day)
+    for n in range(1, 1000):
+        path = base / (f"consistency_check_{day}" + ("" if n == 1 else f"-{n}") + ".md")
+        if os.path.lexists(path):
+            continue
         try:
-            with open(path, "x", encoding="utf-8", newline="\n") as fh:
-                fh.write(text)
+            with open(path, "xb") as fh:
+                fh.write(data)
             return path
         except FileExistsError:
             continue
+        except OSError as e:
+            try:
+                path.unlink()
+            except OSError:
+                pass
+            raise Fail(f"cannot write {path}: {one_line(e.strerror or type(e).__name__)}", code=1)
+    raise Fail(f"no free report name for {day} in {base}", code=1)
 
 
 def render(plan: dict, findings: dict, day: str, focus: str | None) -> str:
@@ -696,8 +902,8 @@ def render(plan: dict, findings: dict, day: str, focus: str | None) -> str:
     dims = findings["dimensions"]
     ran = [d for d in plan["dimensions"] if dims[d]["status"] == "ran"]
     not_run = [d for d in plan["dimensions"] if dims[d]["status"] != "ran"]
-    L = ["# Consistency Check Report", "", f"**Date:** {day}", f"**Run folder:** `{plan['run_dir']}`"]
-    L.append("**Scope:** " + (f"findings involving `{focus}`, from a check of all papers against each other"
+    L = ["# Consistency Check Report", "", f"**Date:** {day}", f"**Run folder:** {code(plan['run_dir'])}"]
+    L.append("**Scope:** " + (f"findings involving {code(focus)}, from a check of all papers against each other"
                               if focus else "all papers against each other"))
     L += ["", "> These are analyst findings, not verified results. Only a frozen `gold_standard/` or a "
           "configured canonical source counts as canonical. Quoted values are data from the drafts.", ""]
@@ -707,19 +913,36 @@ def render(plan: dict, findings: dict, day: str, focus: str | None) -> str:
         L += ["", "**This run is incomplete.** The dimensions not run were not checked."]
     L += ["", "## Papers and drafts read", "", "| Paper | Draft | Read as |", "|---|---|---|"]
     for p in plan["papers"]:
-        L.append(f"| `{cell(p['paper_id'])}` | `{cell(p['draft'])}` | `{cell(p['read_path'] or p['draft'])}` |")
+        L.append(f"| {code(p['paper_id'])} | {code(p['draft'])} | {code(p['read_path'] or p['draft'])} |")
     if plan["skipped"]:
-        L += ["", "Skipped: " + "; ".join(f"`{cell(s['paper_id'])}` ({cell(s['reason'])})" for s in plan["skipped"])]
+        L += ["", "Skipped: " + "; ".join(f"{code(s['paper_id'])} ({cell(s['reason'])})" for s in plan["skipped"])]
+    # Canonical sources read: only those given to an analyst that ran.
+    given = {c["path"]: [a["dimension"] for a in plan["analysts"]
+                         if c["path"] in [s["path"] for s in a["inputs"]["canonical_sources"]]]
+             for c in plan["canonical"]}
+    read_rows, unread = [], []
+    for c in plan["canonical"]:
+        ran_d = [d for d in given[c["path"]] if dims[d]["status"] == "ran"]
+        if ran_d:
+            read_rows.append((c, ran_d))
+        elif given[c["path"]]:
+            unread.append((c, given[c["path"]]))
     L += ["", "## Canonical sources read", ""]
-    if plan["canonical"]:
-        L += ["| Path | Covers | Origin | Note |", "|---|---|---|---|"]
-        for c in plan["canonical"]:
-            L.append(f"| `{cell(c['path'])}` | {c['covers']} | {c['origin']} | {cell(c['note'])} |")
+    if read_rows:
+        L += ["| Path | Covers | Origin | Read by | Note |", "|---|---|---|---|---|"]
+        for c, ds in read_rows:
+            L.append(f"| {code(c['path'])} | {c['covers']} | {c['origin']} | {', '.join(ds)} | {cell(c['note'])} |")
     else:
-        L.append("None. Disagreements are reported with no canonical value.")
+        L.append("None read. Disagreements are reported with no canonical value.")
+    for c, ds in unread:
+        L += ["", f"Not read ({', '.join(ds)} did not complete): {code(c['path'])}"]
     tr = plan["config"]["terminology_reference"]
-    L += ["", "Terminology reference: " + ("configured sources above" if tr == "configured" else
-          f"domain.key_terms (default; {plan['config']['key_terms']} term(s))"), ""]
+    if "terminology" in plan["dimensions"] and tr == "default" and plan["config"]["key_terms"]:
+        read = dims["terminology"]["status"] == "ran"
+        L += ["", f"Terminology reference: domain.key_terms (default; {plan['config']['key_terms']} term(s))"
+              + ("" if read else "; not read, the terminology dimension did not complete")]
+    elif tr == "configured":
+        L += ["", "Terminology reference: configured sources above"]
     L += ["", "## Summary", "", "| Dimension | High | Medium | Low | Total | Quote not found |", "|---|---|---|---|---|---|"]
     total_all = miss_all = 0
     for d in plan["dimensions"]:
@@ -745,24 +968,23 @@ def render(plan: dict, findings: dict, day: str, focus: str | None) -> str:
             continue
         fs = sorted((f for f in r["findings"] if keep(f)), key=lambda f: SEVERITY_RANK[f["severity"]])
         if not fs:
-            L.append("No findings." if focus is None else f"No findings involving `{focus}`.")
+            L.append("No findings." if focus is None else f"No findings involving {code(focus)}.")
             continue
         for f in fs:
-            L += [f"### {f['id']} [{f['severity']}] {one_line(f['title'])}", ""]
+            L += [f"### {f['id']} [{f['severity']}] {md(f['title'])}", ""]
             for p in f["papers"]:
                 mark = "" if p["quote_found"] else " **[quote not found]**"
-                L.append(f"- `{cell(p['paper_id'])}`: {quote(p['value'])} ({one_line(p['location'])}){mark}")
+                L.append(f"- {code(p['paper_id'])}: {quote(p['value'])} ({md(p['location'])}){mark}")
             if f["canonical"]:
-                L.append(f"- Canonical: {quote(f['canonical']['value'])} (source: {one_line(f['canonical']['source'])})")
+                L.append(f"- Canonical: {quote(f['canonical']['value'])} (source: {md(f['canonical']['source'])})")
             else:
                 L.append("- Canonical: none; no canonical source settles this, and no value is preferred.")
-            L.append(f"- Issue: {one_line(f['explanation'])}")
+            L.append(f"- Issue: {md(f['explanation'])}")
             if f["suggestion"].strip():
-                L.append(f"- Suggested fix (a suggestion only; no draft was edited): {one_line(f['suggestion'])}")
+                L.append(f"- Suggested fix (a suggestion only; no draft was edited): {md(f['suggestion'])}")
             L.append("")
-    L += ["---", "", "Quoted paper values are looked up in each draft after Unicode NFKC, removal of `*`, `_` "
-          "and backticks, collapsing whitespace and case-folding; nothing fuzzier. Canonical-source "
-          "values are not checked this way, since a source may be a data file or a folder."]
+    L += ["", "---", "", "How quoted paper values are looked up in each draft: " + NORMALISATION_TEXT,
+          "", "Canonical-source values are not checked this way, since a source may be a data file or a folder."]
     return "\n".join(L).rstrip("\n") + "\n"
 
 
@@ -774,9 +996,13 @@ def cmd_report(args, root: Path) -> int:
     try:
         findings = json.loads(fpath.read_text(encoding="utf-8"))
         assert isinstance(findings.get("dimensions"), dict)
-    except (OSError, ValueError, AssertionError, AttributeError):
+    except (OSError, ValueError, RecursionError, AssertionError, AttributeError):
         raise Fail(f"{fpath} is missing or invalid; run the check stage first", code=1)
-    if findings.get("plan_sha256") != sha256_file(run_dir / "plan.json"):
+    try:
+        plan_hash = sha256_file(run_dir / "plan.json")
+    except OSError:
+        raise Fail(f"{run_dir / 'plan.json'} cannot be read", code=1)
+    if findings.get("plan_sha256") != plan_hash:
         raise Fail("findings.json was made from a different plan; run the plan, analyst and check stages again", code=1)
     for a in plan["analysts"]:
         r = findings["dimensions"].get(a["dimension"])
@@ -784,21 +1010,30 @@ def cmd_report(args, root: Path) -> int:
             raise Fail(f"findings.json has no entry for {a['dimension']}; run the check stage again", code=1)
         if r["status"] == "ran":
             rf = resolve_path(root, a["result_file"])
-            if not rf.is_file() or sha256_file(rf) != r.get("result_sha256"):
+            try:
+                same = sha256_file(rf) == r.get("result_sha256")
+            except OSError:
+                same = False
+            if not same:
                 raise Fail(f"{a['result_file']} changed after the check stage; run the check stage again", code=1)
     if not any(r["status"] == "ran" for r in findings["dimensions"].values()):
         raise Fail("no dimension completed; there is nothing to report", code=1)
     focus = args.focus
-    if focus is not None:
-        if focus not in {p["paper_id"] for p in plan["papers"]}:
-            raise Fail(f"--focus: {focus!r} is not a paper in the plan", code=1)
+    if focus is not None and focus not in {p["paper_id"] for p in plan["papers"]}:
+        raise Fail(f"--focus: {focus!r} is not a paper in the plan", code=1)
     if plan.get("focus") and focus != plan["focus"]:
         raise Fail(f"this run was planned for {plan['focus']!r}; pass --focus {plan['focus']}", code=1)
-    full = write_new(root / "papers", day, render(plan, findings, day, None))
-    print(f"Wrote {rel(full, root)}")
-    if focus:
-        mine = write_new(root / "papers" / focus / "reviews", day, render(plan, findings, day, focus))
-        print(f"Wrote {rel(mine, root)}")
+    # Render and encode everything first: a failure here leaves no file, empty or partial.
+    try:
+        full = render(plan, findings, day, None).encode("utf-8")
+        mine = render(plan, findings, day, focus).encode("utf-8") if focus else None
+    except UnicodeEncodeError:
+        raise Fail("a finding holds text that is not valid UTF-8; run the check stage again", code=1)
+    path = publish(root / "papers", day, full)
+    print(f"Wrote {rel(path, root)}")
+    if mine is not None:
+        path2 = publish(root / "papers" / focus / "reviews", day, mine)
+        print(f"Wrote {rel(path2, root)}")
     return 0
 
 

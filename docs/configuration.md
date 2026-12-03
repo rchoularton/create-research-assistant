@@ -49,9 +49,9 @@ Used by `/consistency-check`, which needs two or more papers with a draft. Each 
 ```yaml
 consistency:
   canonical_sources:
-    - path: "scripts/analysis/labels.py"
+    - path: "references/glossary.md"
       covers: terminology
-      note: "canonical names and labels"
+      note: "house glossary"
     - "papers/paper-a/gold_standard"
 ```
 

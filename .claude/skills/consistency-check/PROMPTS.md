@@ -71,6 +71,11 @@ Rules for the file, which a script checks and rejects as a whole if any is broke
 - A script rejects the whole file for: `high` with a null `canonical`; `medium` with a `canonical`
   value; any `canonical` value when `canonical_sources` in the input block is empty. Check each
   severity against these before you write.
+- `canonical.source` must start with the `path` of a canonical source in your input block (a file
+  inside a listed folder is fine), followed by the line, row or field, for example
+  `papers/paper-a/gold_standard/table.csv, row 4`. For a terminology finding whose reference is the
+  `key_terms` list, the source is exactly `domain.key_terms`. A source that is not in your input
+  block is rejected.
 - `canonical` is null when no canonical source in the input block covers the point. Never invent
   a canonical value, and never pick the value of one paper as canonical because it looks right.
 - No findings is a valid result: write {"dimension": "{DIMENSION}", "findings": []}.
@@ -114,6 +119,15 @@ it and read the value. Do not accept a value because several papers agree on it.
   denominator and the rounding the paper uses) is a `high` finding with the canonical value and
   its source (file and line, row or field).
 - A difference that is only rounding or formatting of the same canonical value is `low`.
+- Each canonical source in the input block carries `origin` and `paper_id`. A source with
+  origin `default` is one paper's frozen gold standard (`paper_id` names the paper, and so does its
+  note). It is canonical for that paper's own values. Another paper's value is compared with it only
+  when both report the same quantity from the same data and the same analysis; where that is
+  unclear, make the finding `medium` with `canonical` null and say why in `explanation`. A source
+  with origin `configured` is canonical for what its `covers` field says.
+- Where two canonical sources give different values for the same quantity, the finding is
+  `medium` with `canonical` null, and `explanation` names both sources and both values. Do not
+  choose between them.
 - Where papers disagree and no canonical source covers the statistic, report the disagreement as
   `medium` with `canonical` null. Pick no winner and propose no value as correct. In
   `explanation`, say that no canonical source covers it.

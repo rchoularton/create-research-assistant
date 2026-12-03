@@ -52,7 +52,6 @@ def load_plan(root):
 
 
 def set_config(root, text):
-    pytest.importorskip("yaml")  # CI's test job may not install PyYAML; the script needs it only for a config file
     (root / "research-config.yml").write_text(text, encoding="utf-8")
 
 
@@ -237,12 +236,27 @@ def test_bad_date(proj):
         assert rc == 2 and "--date" in err
 
 
-def test_replan_clears_earlier_results_and_findings(proj):
+def test_replan_with_only_a_plan_reuses_and_clears_the_folder(proj):
     plan(proj)
-    (proj / RUN / "results" / "terminology.json").write_text("{}", encoding="utf-8")
-    (proj / RUN / "findings.json").write_text("{}", encoding="utf-8")
+    (proj / RUN / "stray.txt").write_text("keep", encoding="utf-8")
+    rc, out, _ = plan(proj)
+    assert rc == 0 and load_plan(proj)["run_dir"] == RUN and "holds only an earlier plan" in out
+    assert (proj / RUN / "stray.txt").exists()
+
+
+def test_replan_after_results_uses_the_next_free_folder_and_keeps_the_old_results(proj):
     plan(proj)
-    assert not list((proj / RUN / "results").iterdir()) and not (proj / RUN / "findings.json").exists()
+    put(proj, "terminology", [])
+    rc, out, _ = plan(proj)
+    assert rc == 0 and f"{RUN}-2" in out and "already holds results" in out
+    assert (proj / RUN / "results" / "terminology.json").is_file()  # untouched
+    assert json.loads((proj / (RUN + "-2") / "plan.json").read_text(encoding="utf-8"))["run_dir"] == RUN + "-2"
+    (proj / (RUN + "-2") / "findings.json").write_text("{}", encoding="utf-8")
+    rc, out, _ = plan(proj)
+    assert f"{RUN}-3" in out
+    # a third plan with only a plan in -3 reuses -3
+    rc, out, _ = plan(proj)
+    assert f"{RUN}-3" in out and not (proj / (RUN + "-4")).exists()
 
 
 # --------------------------------------------------------------- config ------
@@ -461,7 +475,7 @@ def test_one_bad_finding_rejects_the_whole_file(planned):
     ({"severity": "Severe"}, "field severity: must be one of"),
     ({"severity": None}, "field severity: must be one of"),
     ({"title": ""}, "field title: is required"),
-    ({"explanation": 3}, "field explanation: is required"),
+    ({"explanation": 3}, "field explanation: must be a string"),
     ({"suggestion": 3}, "field suggestion: must be a string"),
     ({"extra": 1}, "field extra: unknown field(s)"),
     ({"papers": []}, "field papers: must be a non-empty list"),
@@ -576,7 +590,6 @@ def test_report_content_and_order(checked):
         assert needle in text, needle
     assert "Cross-Paper References" not in text
     assert "| `papers/paper-a/gold_standard` | statistics | default |" in text
-    assert "Terminology reference: domain.key_terms (default; 0 term(s))" in text
     assert text.index("### S2 [high]") < text.index("### S3 [high]") < text.index("### S1 [low]")
     assert text.index("## Terminology findings") < text.index("## Statistics findings") < text.index("## Framing findings")
     assert '"n = 120" (Methods)' in text
@@ -650,9 +663,10 @@ def test_report_refuses_a_result_changed_after_check(checked):
 
 
 def test_report_refuses_findings_from_another_plan(checked):
-    plan(checked, "--terms")  # replan clears results and findings
+    pj = checked / RUN / "plan.json"
+    pj.write_text(pj.read_text(encoding="utf-8") + "\n", encoding="utf-8")
     rc, _, err = report(checked)
-    assert rc == 1
+    assert rc == 1 and "different plan" in err
 
 
 def test_non_ascii_and_line_separators_in_quoted_values(planned):
@@ -685,7 +699,12 @@ def test_script_never_writes_to_a_draft_or_gold_standard(checked):
 # ------------------------------------------------------------ quote check ----
 
 def set_draft(root, pid, text):
+    """Edit a draft and plan again (a draft changed after the plan is refused by check)."""
+    import shutil
     (root / "papers" / pid / "drafts" / ("a.md" if pid == "paper-a" else "b.md")).write_text(text, encoding="utf-8")
+    shutil.rmtree(root / RUN / "results", ignore_errors=True)
+    (root / RUN / "findings.json").unlink(missing_ok=True)
+    assert plan(root)[0] == 0
 
 
 def one_quote(value, pid="paper-a"):
@@ -706,7 +725,7 @@ def qc(root, value):
 def test_quote_found_and_not_found(planned):
     assert qc(planned, "n = 120")[:2] == (True, "all_found")
     found, status, out = qc(planned, "n = 999")
-    assert (found, status) == (False, "some_missing") and "1 quote(s) not found" in out
+    assert (found, status) == (False, "some_missing") and "1 finding(s) with a quote not found in the draft (1 quote(s))" in out
 
 
 def test_quote_check_statuses(planned):
@@ -748,8 +767,9 @@ def test_quote_spanning_a_line_break(planned):
 
 
 def test_near_miss_is_not_matched(planned):
-    assert qc(planned, "sample size n = 12")[0] is True  # a substring of the draft text is found
+    assert qc(planned, "sample size n = 12")[0] is False  # 12 is the start of 120, not the number
     assert qc(planned, "sample sizes n = 120")[0] is False
+    assert qc(planned, "sample size n = 120")[0] is True
 
 
 def test_u2028_and_non_ascii_inside_the_value(planned):
@@ -844,7 +864,7 @@ def test_error_lines_name_file_finding_field_and_rule(planned):
     put(planned, "terminology", [])
     put(planned, "framing", [])
     put(planned, "statistics", [finding(), finding(severity="high"),
-                                finding(canonical={"value": "1", "source": "s"})])
+                                finding(canonical={"value": "1", "source": "papers/paper-a/gold_standard/table.csv:2"})])
     rc, out, _ = check(planned)
     assert rc == 1
     lines = [l[4:] for l in out.split("\n") if l.startswith("  - ")]
@@ -880,3 +900,368 @@ def test_canonical_value_with_no_covering_source_names_the_rule(planned):
     put(planned, "terminology", [finding(**HIGH)])
     rc, out, _ = check(planned)
     assert rc == 1 and "terminology.json, finding 1, field canonical: must be null: the plan lists no canonical source covering terminology" in out
+
+
+# ============================== fix round 1 ===================================
+
+def stats_only(root, findings):
+    put(root, "terminology", [])
+    put(root, "framing", [])
+    put(root, "statistics", findings)
+    return check(root)
+
+
+# 1 key_terms can be cited as canonical ----------------------------------------
+
+def test_key_terms_count_as_a_covering_source_for_terminology(proj):
+    set_config(proj, 'domain:\n  key_terms: ["response rate"]\n')
+    assert plan(proj)[0] == 0
+    put(proj, "statistics", [])
+    put(proj, "framing", [])
+    ok = finding(severity="high", canonical={"value": "response rate", "source": "domain.key_terms"})
+    put(proj, "terminology", [ok])
+    assert check(proj)[0] == 0
+    bad = finding(severity="high", canonical={"value": "x", "source": "domain.key_terms, entry 2"})
+    put(proj, "terminology", [bad])
+    rc, out, _ = check(proj)
+    assert rc == 1 and "canonical.source: must begin with the path" in out and "domain.key_terms" in out
+
+
+def test_empty_key_terms_error_names_key_terms(planned):
+    stats_only(planned, [])
+    put(planned, "terminology", [finding(**HIGH)])
+    rc, out, _ = check(planned)
+    assert rc == 1 and "domain.key_terms is empty" in out
+
+
+# 2 / 4 no traceback on any wrong type, depth or unreadable file ---------------
+
+@pytest.mark.parametrize("mut", [
+    {"papers": [{"paper_id": ["a"], "value": "v", "location": "l"}, {"paper_id": "paper-b", "value": "v", "location": "l"}]},
+    {"papers": [{"paper_id": {"a": 1}, "value": "v", "location": "l"}] * 2},
+    {"papers": [{"paper_id": 5, "value": "v", "location": "l"}] * 2},
+    {"papers": {"a": 1}}, {"papers": 5}, {"papers": [None, 3]},
+    {"papers": [{"paper_id": "paper-a", "value": ["v"], "location": "l"}, {"paper_id": "paper-b", "value": 5, "location": {}}]},
+    {"title": ["t"]}, {"title": 5}, {"title": None}, {"explanation": {"a": 1}}, {"suggestion": [1]}, {"suggestion": None},
+    {"severity": ["high"]}, {"severity": {"a": 1}}, {"severity": 3},
+    {"canonical": ["a", 1]}, {"canonical": "text"}, {"canonical": 5}, {"canonical": {}},
+    {"canonical": {"value": ["v"], "source": 5}}, {"canonical": {"value": "v", "source": ["s"]}},
+    {"canonical": {1: "a"}},
+])
+def test_wrong_types_give_one_line_errors_never_a_traceback(planned, mut):
+    rc, out, err = stats_only(planned, [finding(**mut)])
+    assert rc == 1 and "Traceback" not in out + err
+    lines = [l for l in out.split("\n") if l.startswith("  - ")]
+    assert lines and all(", field " in l and l.count("\n") == 0 for l in lines)
+
+
+@pytest.mark.parametrize("body", [[1, 2], "text", 5, None, {"dimension": ["statistics"], "findings": []},
+                                  {"dimension": "statistics", "findings": "x"}, {"dimension": "statistics", "findings": [5, None, "x"]},
+                                  {"dimension": "statistics", "findings": {"a": 1}}])
+def test_wrong_top_level_types_never_crash(planned, body):
+    put(planned, "terminology", [])
+    put(planned, "framing", [])
+    (planned / RUN / "results" / "statistics.json").write_text(json.dumps(body), encoding="utf-8")
+    rc, out, err = check(planned)
+    assert rc == 1 and "Traceback" not in out + err and "statistics: NOT COMPLETED (invalid)" in out
+
+
+# 3 lone surrogates -------------------------------------------------------------
+
+def test_lone_surrogate_is_rejected_by_check(planned):
+    path = put(planned, "statistics", [])
+    put(planned, "terminology", [])
+    put(planned, "framing", [])
+    bad = json.dumps({"dimension": "statistics", "findings": [finding(title="t\ud800")]})  # ensure_ascii escapes it
+    path.write_text(bad, encoding="utf-8")
+    rc, out, err = check(planned)
+    assert rc == 1 and "finding 1, field title: contains a lone surrogate" in out and "Traceback" not in err
+
+
+def test_report_failure_leaves_no_file(checked, monkeypatch):
+    plan_ = CC.load_plan(checked, checked / RUN)
+    findings = json.loads((checked / RUN / "findings.json").read_text(encoding="utf-8"))
+    findings["dimensions"]["statistics"]["findings"][0]["title"] = "t\ud800"
+    (checked / RUN / "findings.json").write_text(json.dumps(findings), encoding="utf-8")
+    # the stored plan hash still matches; only the findings text is bad
+    rc, out, err = report(checked)
+    assert rc == 1 and "not valid UTF-8" in err
+    assert not list((checked / "papers").glob("consistency_check_*.md"))
+
+
+def test_publish_removes_a_partial_file_when_the_write_fails(tmp_path, monkeypatch):
+    real = open
+
+    class Boom:
+        def __init__(self, fh):
+            self.fh = fh
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            self.fh.close()
+
+        def write(self, data):
+            self.fh.write(b"par")
+            raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr("builtins.open", lambda p, m="r", *a, **k: Boom(real(p, m, *a, **k)) if "x" in m else real(p, m, *a, **k))
+    with pytest.raises(CC.Fail) as e:
+        CC.publish(tmp_path / "papers", DAY, b"data")
+    assert e.value.code == 1 and "cannot write" in e.value.lines[0]
+    assert not list((tmp_path / "papers").glob("*.md"))
+
+
+# 4 deep nesting, unreadable file, dangling symlink -----------------------------
+
+def test_deeply_nested_result_file_is_invalid_not_a_crash(planned):
+    put(planned, "terminology", [])
+    put(planned, "framing", [])
+    (planned / RUN / "results" / "statistics.json").write_text("[" * 200000 + "]" * 200000, encoding="utf-8")
+    rc, out, err = check(planned)
+    assert rc == 1 and "Traceback" not in err and "statistics: NOT COMPLETED (invalid)" in out
+
+
+@pytest.mark.skipif(os.name == "nt" or os.geteuid() == 0, reason="needs permission bits")
+def test_unreadable_result_file_is_invalid_not_a_crash(planned):
+    p = put(planned, "statistics", [])
+    put(planned, "terminology", [])
+    put(planned, "framing", [])
+    p.chmod(0)
+    try:
+        rc, out, err = check(planned)
+    finally:
+        p.chmod(0o644)
+    assert rc == 1 and "Traceback" not in err and "cannot be read" in out
+
+
+def test_dangling_symlink_at_the_report_path_does_not_hang(checked):
+    link = checked / "papers" / f"consistency_check_{DAY}.md"
+    os.symlink(checked / "nowhere.md", link)
+    rc, out, _ = report(checked)
+    assert rc == 0 and f"consistency_check_{DAY}-2.md" in out
+    assert os.path.islink(link) and not (checked / "nowhere.md").exists()
+
+
+def test_publish_search_is_bounded(tmp_path, monkeypatch):
+    monkeypatch.setattr(os.path, "lexists", lambda p: True)
+    with pytest.raises(CC.Fail) as e:
+        CC.publish(tmp_path, DAY, b"x")
+    assert "no free report name" in e.value.lines[0]
+
+
+# 5 run folders --------------------------------------------------------------------
+# (see test_replan_after_results_uses_the_next_free_folder_and_keeps_the_old_results)
+
+
+# 6 sources read ---------------------------------------------------------------------
+
+def test_report_lists_only_sources_given_to_an_analyst_that_ran(proj):
+    assert plan(proj, "--terms")[0] == 0  # the statistics default is in the plan but given to nobody
+    put(proj, "terminology", [])
+    assert check(proj)[0] == 0 and report(proj)[0] == 0
+    text = (proj / "papers" / f"consistency_check_{DAY}.md").read_text(encoding="utf-8")
+    sec = text.split("## Canonical sources read")[1].split("## Summary")[0]
+    assert "gold_standard" not in sec and "None read" in sec
+
+
+def test_sources_of_a_dimension_that_did_not_complete_are_not_listed_as_read(planned):
+    put(planned, "terminology", [])
+    put(planned, "framing", [])
+    check(planned)  # statistics missing
+    assert report(planned)[0] == 0
+    text = (planned / "papers" / f"consistency_check_{DAY}.md").read_text(encoding="utf-8")
+    sec = text.split("## Canonical sources read")[1].split("## Summary")[0]
+    assert "Not read (statistics did not complete): `papers/paper-a/gold_standard`" in sec
+    assert "| `papers/paper-a/gold_standard` |" not in sec
+
+
+# 7 boundary rule ---------------------------------------------------------------------
+
+@pytest.mark.parametrize("text,value,found", [
+    ("p = 0.051 was", "p = 0.05", False), ("the share was 15% here", "5%", False),
+    ("there were 1,204 people", "204", False), ("there were 204 people", "204", True),
+    ("value 3.5 and 3.55", "3.5", True),                 # a later, clean occurrence still counts
+    ("3.55 then 3.5.", "3.5", True),                      # sentence-ending full stop
+    ("rate was 61%, and", "61%", True), ("n = 120.", "n = 120", True),
+    ("n = 120.5", "n = 120", False), ("n = 120,5", "n = 120", False), ("n = 120, 5", "n = 120", True),
+    ("x1,204", "204", False), ("a 1.204 b", "204", False), ("the cat", "cat", True), ("concat", "cat", False),
+    ("category", "cat", False), ("a cat's", "cat", True),
+])
+def test_boundary_rule(text, value, found):
+    assert CC.quote_in(value, CC.normalise(text)) is found
+
+
+# 8 typographic variants, each alone ----------------------------------------------------
+
+@pytest.mark.parametrize("draft,value", [
+    ("it’s the “mean”", "it's the \"mean\""),            # curly quotes
+    ("range 3–5", "range 3-5"), ("range 3−5", "range 3-5"), ("a—b", "a-b"),
+    ("a‐b", "a-b"), ("a―b", "a-b"),                              # dash family
+    ("re­sponse rate", "response rate"),                               # soft hyphen
+    ("p \\< 0.05 and 5 \\% more", "p < 0.05 and 5 % more"),                # backslash escape
+    ("the rate[^1] was high[^note-2].", "the rate was high."),             # footnote refs
+    ("the rate was high", "the rate’s".replace("’s", " was high")),
+])
+def test_each_typographic_normalisation_alone(draft, value):
+    assert CC.quote_in(value, CC.normalise(draft)) is True
+
+
+def test_normalisation_does_not_do_more_than_listed():
+    n = CC.normalise
+    assert n("1,204") != n("1204")                  # no thousands folding
+    assert n("co-\noperate") != n("cooperate")      # no de-hyphenation
+    assert n("a | b") != n("a b")                   # no table parsing
+    assert "[^" not in n("x[^a] y") and n("x [text](url)") == "x [text](url)"
+
+
+# 9 default / owner in inputs ------------------------------------------------------------
+
+def test_inputs_carry_origin_and_owning_paper(proj):
+    make_refs(proj)
+    set_config(proj, 'consistency:\n  canonical_sources: [{path: refs/terms.md, covers: terminology}]\n')
+    assert plan(proj)[0] == 0
+    by = {a["dimension"]: a["inputs"]["canonical_sources"] for a in load_plan(proj)["analysts"]}
+    assert by["statistics"] == [{"path": "papers/paper-a/gold_standard", "covers": "statistics",
+                                 "note": "frozen gold standard of paper-a", "origin": "default", "paper_id": "paper-a"}]
+    assert by["terminology"][0]["origin"] == "configured" and by["terminology"][0]["paper_id"] is None
+
+
+# 10 made-up sources -----------------------------------------------------------------------
+
+@pytest.mark.parametrize("source,ok", [
+    ("papers/paper-a/gold_standard", True), ("papers/paper-a/gold_standard/table.csv", True),
+    ("papers/paper-a/gold_standard/table.csv, row 4", True), ("papers/paper-a/gold_standard/table.csv:12", True),
+    ("papers/paper-a/gold_standard2/table.csv", False), ("papers/paper-b/gold_standard/table.csv", False),
+    ("the lab notebook", False), ("domain.key_terms", False)])
+def test_canonical_source_must_start_with_a_listed_path(planned, source, ok):
+    f = finding(severity="high", canonical={"value": "n = 120", "source": source})
+    rc, out, _ = stats_only(planned, [f])
+    assert (rc == 0) is ok, out
+    if not ok:
+        assert "canonical.source: must begin with the path of a canonical source given to this analyst" in out
+
+
+# 11 free text is escaped -------------------------------------------------------------------
+
+def test_free_text_renders_as_plain_text(planned):
+    evil = "[click](http://x.example) ![img](http://x.example/p.png) <b>bold</b> <script>x</script> a&b #h *i* `c`"
+    f = finding(title=evil, explanation=evil, suggestion=evil, severity="high",
+                canonical={"value": "n = 120", "source": "papers/paper-a/gold_standard/t.csv " + evil},
+                papers=[{"paper_id": "paper-a", "value": "n = 120", "location": evil},
+                        {"paper_id": "paper-b", "value": "n = 118", "location": "ok"}])
+    assert stats_only(planned, [f])[0] == 0
+    assert report(planned)[0] == 0
+    text = (planned / "papers" / f"consistency_check_{DAY}.md").read_text(encoding="utf-8")
+    body = text.split("## Statistics findings")[1].split("\n---\n")[0]
+    for live in ("[click](", "![img](", "<b>", "<script>", "a&b", " *i* ", "`c`"):
+        assert live not in body, live
+    assert "\\[click\\]\\(http://x\\.example\\)" in body and "&lt;b&gt;bold&lt;/b&gt;" in body and "a&amp;b" in body
+    assert md_roundtrip_safe(body)
+
+
+def md_roundtrip_safe(body):
+    return "<" not in body.replace("&lt;", "")
+
+
+def test_md_escapes_backslash_first():
+    assert CC.md("a\\b *c*") == "a\\\\b \\*c\\*"
+    assert CC.md("x y") == "x y"
+
+
+# 12 draft changed after the plan ------------------------------------------------------------
+
+def test_draft_edited_between_plan_and_check_is_refused(planned):
+    for d in ("terminology", "statistics", "framing"):
+        put(planned, d, [])
+    (planned / "papers" / "paper-b" / "drafts" / "b.md").write_text("sample size n = 119\n", encoding="utf-8")
+    rc, _, err = check(planned)
+    assert rc == 1 and "paper-b: the draft changed since the plan" in err and "run the plan again" in err
+    assert not (planned / RUN / "findings.json").exists()
+
+
+def test_plan_records_the_draft_hash(proj):
+    import hashlib
+    plan(proj)
+    p = load_plan(proj)["papers"][0]
+    assert p["read_sha256"] == hashlib.sha256((proj / p["read_path"]).read_bytes()).hexdigest()
+
+
+# 13 PyYAML branch ---------------------------------------------------------------------------
+
+def test_missing_pyyaml_is_a_clear_error(proj):
+    (proj / "research-config.yml").write_text("domain: {}\n", encoding="utf-8")
+    code = ("import sys, runpy; sys.modules['yaml'] = None; "
+            f"sys.argv = [{str(SCRIPT)!r}, '--root', {str(proj)!r}, 'plan']; "
+            f"runpy.run_path({str(SCRIPT)!r}, run_name='__main__')")
+    p = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
+    assert p.returncode == 2 and "PyYAML is not installed" in p.stderr and "Traceback" not in p.stderr
+
+
+def test_ci_installs_pyyaml_before_the_tests():
+    ci = (REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    step = ci.split("- name: Run tests")[1].split("- name:")[0]
+    assert "pyyaml" in step.lower() and "npm run test" in step
+
+
+# 14 wording and rendering ---------------------------------------------------------------------
+
+def test_rule_line_is_preceded_by_a_blank_line_after_a_not_run_section(planned):
+    put(planned, "terminology", [])
+    put(planned, "framing", [])
+    check(planned)  # statistics missing -> "Not run" is the last section line before the rule
+    report(planned)
+    lines = (planned / "papers" / f"consistency_check_{DAY}.md").read_text(encoding="utf-8").split("\n")
+    for i, l in enumerate(lines):
+        if l == "---":
+            assert lines[i - 1] == "" and lines[i + 1] == ""
+
+
+def test_check_counts_findings_and_quotes_separately(planned):
+    miss = [{"paper_id": "paper-a", "value": "nope", "location": "l"},
+            {"paper_id": "paper-b", "value": "also nope", "location": "l"}]
+    rc, out, _ = stats_only(planned, [finding(papers=miss), finding()])
+    assert rc == 0 and "2 finding(s) with a quote not found" not in out
+    assert "1 finding(s) with a quote not found in the draft (2 quote(s))" in out
+
+
+def test_plan_says_which_defaults_are_not_used(proj):
+    make_refs(proj)
+    set_config(proj, 'domain:\n  key_terms: ["a"]\nconsistency:\n  canonical_sources: ["refs/both.csv"]\n')
+    rc, out, _ = plan(proj)
+    assert rc == 0
+    assert "Default not used: papers/paper-a/gold_standard (a configured source covers statistics" in out
+    assert "Default not used: domain.key_terms (a configured source covers terminology" in out
+    assert {u["path"] for u in load_plan(proj)["defaults_not_used"]} == {"papers/paper-a/gold_standard", "domain.key_terms"}
+
+
+def test_gold_standard_ignores_caches_and_dotfiles(tmp_path):
+    d = make_paper(tmp_path, "paper-z", {"z.md": "x"})
+    gs = d / "gold_standard"
+    (gs / "__pycache__").mkdir(parents=True)
+    (gs / "__pycache__" / "x.pyc").write_bytes(b"1")
+    (gs / ".hidden").write_text("h", encoding="utf-8")
+    (gs / ".git").mkdir()
+    (gs / ".git" / "HEAD").write_text("ref", encoding="utf-8")
+    (gs / ".DS_Store").write_bytes(b"1")
+    assert CC.has_gold_standard(d) is False
+    (gs / "table.csv").write_text("a", encoding="utf-8")
+    assert CC.has_gold_standard(d) is True
+
+
+# 15 source hygiene -----------------------------------------------------------------------------
+
+def test_script_and_skill_files_hold_no_line_separator_characters_and_the_script_is_ascii():
+    files = [SCRIPT, REPO_ROOT / ".claude/skills/consistency-check/SKILL.md",
+             REPO_ROOT / ".claude/skills/consistency-check/PROMPTS.md"]
+    for f in files:
+        text = f.read_text(encoding="utf-8")
+        for ch in (" ", " ", "\u0085"):
+            assert ch not in text, (f.name, hex(ord(ch)))
+    assert SCRIPT.read_bytes().isascii()
+
+
+def test_docs_example_is_neutral():
+    doc = (REPO_ROOT / "docs" / "configuration.md").read_text(encoding="utf-8")
+    assert "references/glossary.md" in doc and "house glossary" in doc and "labels.py" not in doc

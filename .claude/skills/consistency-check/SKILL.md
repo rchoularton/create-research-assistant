@@ -64,7 +64,10 @@ It lists the papers (folders under `papers/` with a `STATUS.md`), picks each pap
 newest `.md` in `drafts/`, else the newest `.docx` or `.pdf`; "newest" is modification time,
 version numbers in file names are not parsed), reads the canonical sources from
 `research-config.yml` (`consistency.canonical_sources`), checks every path, and writes
-`<run_dir>/plan.json`. Exit 2 means it stopped with a plain message: fewer than two papers have a
+`<run_dir>/plan.json`. The run folder is `outputs/consistency_check/<date>`; if that folder
+already holds results or a findings file from an earlier run, the plan uses `<date>-2`, `<date>-3`
+and says so, so an earlier run is never overwritten. A folder holding only an earlier plan (the
+reruns in Steps 2 and 3) is reused and cleared. Exit 2 means it stopped with a plain message: fewer than two papers have a
 draft, the paper id is unknown, a configured canonical path is missing, or a config entry is
 malformed. **Show the message, name what is missing, and stop.** Do not guess a replacement.
 
@@ -133,8 +136,11 @@ not verified results, and that `high` means a contradiction of a canonical sourc
 papers disagree and no canonical source settles it, `low` variant wording or rounding.
 
 A finding marked `[quote not found]` quotes text the script could not find in the draft it is
-attributed to (after a fixed normalisation: NFKC, no `*`, `_` or backticks, collapsed whitespace,
-case-folded). Never omit such a finding. Say how many there are, and walk them **first**, telling
+attributed to. The lookup applies this fixed normalisation to both sides and nothing else: Unicode
+NFKC; soft hyphens removed; curly quotes made straight; the dash and minus family (U+2010 to
+U+2015, U+2212) made `-`; footnote references `[^label]` removed; a backslash escaping punctuation
+removed; `*`, `_` and backticks removed; whitespace runs collapsed; case-folded. The value must
+match as whole text (a number is not found inside a longer number such as `1,204` or `0.051`). Never omit such a finding. Say how many there are, and walk them **first**, telling
 the author the quote may be mistyped, paraphrased or misread. Canonical-source values are not checked.
 
 Then walk the findings **one at a time**, quote-not-found ones first, then most severe first (`.claude/rules/one-at-a-time.md`):
