@@ -35,7 +35,27 @@ domain:
   key_terms: []                       # e.g. ["term A", "term B"]
 ```
 
-Vocabulary the assistant should treat as first-class terms in your field.
+Vocabulary the assistant should treat as first-class terms in your field. `/consistency-check` uses it as the terminology reference when `consistency.canonical_sources` is empty.
+
+## `consistency`
+
+```yaml
+consistency:
+  canonical_sources: []   # each: {path: "...", covers: terminology | statistics | both, note: "..."}
+```
+
+Used by `/consistency-check`, which needs two or more papers with a draft. Each entry is a file or folder that is the canonical reference: `path` is relative to the project root, absolute, or starts with `~`; `covers` is `terminology`, `statistics` or `both` (the default); `note` is optional. A bare string entry means `covers: both`. For example:
+
+```yaml
+consistency:
+  canonical_sources:
+    - path: "references/glossary.md"
+      covers: terminology
+      note: "house glossary"
+    - "papers/paper-a/gold_standard"
+```
+
+Defaults apply per dimension: when no entry covers statistics, each paper's non-empty `gold_standard/` folder is canonical for statistics, and when no entry covers terminology, `domain.key_terms` is the terminology reference. An entry replaces the default only for the dimension it covers; the plan and the report mark every source `configured` or `default`. A missing config file behaves like an empty list. A configured path that does not exist, or a malformed entry, stops the check with a message naming it.
 
 ## `journals`
 

@@ -72,7 +72,7 @@ Each paper moves through phases tracked in `STATUS.md` frontmatter (`phase: N`):
 8. Drafting (`/draft`)  9. Figures (`/figure`)  10. Internal review  11. QC of draft
 12. Submission prep (`/cover-letter`)  13. Peer review response (`/revision-response`)  14. Publication
 
-Skills for these phases: `/qc-team` (6 and 11), `/claim-audit` (11), `/gold-standard` (7), `/draft` (8), `/figure` (9), `/peer-review` (10), `/cover-letter`, `/revision-response`. `/methods-audit` checks analysis scripts before the freeze; `/literature-scan` supports discovery.
+Skills for these phases: `/qc-team` (6 and 11), `/claim-audit` (11), `/consistency-check` (11, two or more papers), `/gold-standard` (7), `/draft` (8), `/figure` (9), `/peer-review` (10), `/cover-letter`, `/revision-response`. `/methods-audit` checks analysis scripts before the freeze; `/literature-scan` supports discovery.
 
 **Phase 7 is the critical gate.** Analysis must be verified, git-tagged, and archived as canonical before any prose is written. This prevents drafting on numbers that later change.
 

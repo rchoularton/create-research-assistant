@@ -38,5 +38,8 @@ def test_pack_contents():
         "scripts/audit/collect_results.py",
         ".claude/skills/claim-audit/SKILL.md",
         ".claude/skills/claim-audit/PROMPTS.md",
+        "scripts/audit/consistency_check.py",
+        ".claude/skills/consistency-check/SKILL.md",
+        ".claude/skills/consistency-check/PROMPTS.md",
     ):
         assert required in paths, f"missing from tarball: {required}"
