@@ -44,19 +44,20 @@ full pipeline diagram in [Concepts → the 14-phase pipeline](concepts.md#the-14
 
 ## 3. The skills
 
-Type these as slash commands once your project is open. All 23 ship in the box —
+Type these as slash commands once your project is open. All 24 ship in the box —
 [full reference](skills.md).
 
 - **Orient & manage** — `/research`, `/paper`, `/setup`
 - **Write & submit** — `/draft`, `/cover-letter`, `/revision-response`, `/ref-check`, `/peer-review`, `/figure`
 - **Discover** — `/literature-scan`, `/lit-digest`, `/zotero-audit`, `/pdf-fill`, `/librarian-team`
-- **Rigor & memory** — `/gold-standard`, `/qc-team`, `/claim-audit`, `/consistency-check`, `/rigor-check`, `/methods-audit`, `/research-memory`, `/recall`, `/retro`
+- **Rigor & memory** — `/gold-standard`, `/qc-team`, `/claim-audit`, `/consistency-check`, `/code-capsule`, `/rigor-check`, `/methods-audit`, `/research-memory`, `/recall`, `/retro`
 
 ## 4. Audit, QC, and peer review
 
 The rigor gates that keep the research honest:
 
-- **`/gold-standard`** — freeze and verify an analysis as canonical (the Phase 7 gate).
+- **`/gold-standard`** — freeze and verify an analysis as canonical (the Phase 7 gate), with a manifest of the scripts, inputs and environment.
+- **`/code-capsule`** — package a frozen analysis as a reproducibility capsule built from the freeze tag; assembled, not run, unless you ask for a test run.
 - **`/qc-team`** — a three-agent adversarial QC of a draft: a Skeptic attacks it against
   the source data, a Responder defends it, and a Team Leader issues the verdict.
 - **`/claim-audit`** — the pre-submission audit: it lists every claim in the finished
