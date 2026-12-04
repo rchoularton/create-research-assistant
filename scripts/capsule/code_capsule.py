@@ -32,6 +32,8 @@ import json
 import os
 import re
 import shlex
+import shutil
+import tempfile
 import sys
 from pathlib import Path
 
@@ -231,6 +233,7 @@ def cmd_audit(args, root: Path) -> int:
     p(f"Frozen files ({len(m['frozen_files'])}):")
     for f in m["frozen_files"]:
         p(f"  {f['file']}  {f['bytes']} bytes  {f['role']}")
+    p(f"Skipped files, not frozen files ({len(m['skipped_files'])}): " + ", ".join(m["skipped_files"]))
     p("")
     p(f"Steps in run order ({len(m['scripts'])}):")
     for i, s in enumerate(m["scripts"], 1):
@@ -285,6 +288,9 @@ def bash_run(m: dict) -> str:
             L.append(f'PP="$PP:$PROJECT"/{q(d)}')
     L.append('export PYTHONPATH="$PP${PYTHONPATH:+:$PYTHONPATH}"')
     L.append("export PYTHONDONTWRITEBYTECODE=1")
+    cleared = sorted({f["produced_at"] for f in m["frozen_files"] if f["produced_at"]})
+    for pa in cleared:
+        L.append(f'rm -f -- "$PROJECT"/{q(pa)}')
     for i, s in enumerate(m["scripts"], 1):
         L.append(f"printf 'Step %s of %s: %s\\n' {i} {n} {q(s['path'])}")
         if s["runner"] is None:
@@ -326,8 +332,9 @@ def data_readme(plan: dict) -> str:
     L.append("")
     if plan["external"]:
         for x in plan["external"]:
-            L.append(f"- {code(x['path'])}: {md(x['how_to_obtain'])} Place it at "
-                     f"{code('code/project/' + x['path'])}. {md(x['description'])}".rstrip())
+            extra = f" Description: {md(x['description'])}" if x["description"].strip() else ""
+            L.append(f"- {code(x['path'])}: {md(x['how_to_obtain'])}. Place it at "
+                     f"{code('code/project/' + x['path'])}.{extra}")
     else:
         L.append("None.")
     return "\n".join(L) + "\n"
@@ -384,24 +391,41 @@ def reproducing(m: dict, plan: dict, source: str) -> str:
     return "\n".join(L) + "\n"
 
 
-def pick_dir(root: Path, tag: str) -> Path:
+def make_temp_dir(root: Path) -> Path:
     base = root / CAPSULE_BASE
     if os.path.islink(root / "outputs") or os.path.islink(base):
         raise Fail("outputs/ or outputs/code_capsule is a symlink; refusing to write through it")
+    base.mkdir(parents=True, exist_ok=True)
+    return Path(tempfile.mkdtemp(dir=str(base), prefix=".tmp-capsule-"))
+
+
+def finalize_dir(root: Path, tmp: Path, tag: str) -> Path:
+    """Rename the finished temporary folder to <tag>, <tag>-2, ... never onto a non-empty folder."""
+    base = root / CAPSULE_BASE
     n = 1
     while True:
         d = base / (tag if n == 1 else f"{tag}-{n}")
-        if not os.path.lexists(d):
-            d.mkdir(parents=True)
-            return d
-        if d.is_dir() and not d.is_symlink() and not any(d.iterdir()):
-            return d
+        if not os.path.lexists(d) or (d.is_dir() and not d.is_symlink() and not any(d.iterdir())):
+            try:
+                os.rename(tmp, d)
+                return d
+            except OSError:
+                if not os.path.lexists(d):
+                    raise
         n += 1
 
 
 def cmd_build(args, root: Path) -> int:
     pid, tag, version, m, raw, source, plan = prepare(args, root)
-    cap = pick_dir(root, tag)
+    cap = make_temp_dir(root)
+    try:
+        return build_into(args, root, cap, pid, tag, version, m, raw, source, plan)
+    except BaseException:
+        shutil.rmtree(cap, ignore_errors=True)
+        raise
+
+
+def build_into(args, root, cap, pid, tag, version, m, raw, source, plan) -> int:
     written = {}
 
     def dest_path(rel: str) -> Path:
@@ -466,7 +490,8 @@ def cmd_build(args, root: Path) -> int:
         bad.append("capsule.json: differs on disk")
     if bad:
         raise Fail(*(["re-hash after writing found a mismatch:"] + bad), code=1)
-    print(f"capsule written: {cap.relative_to(root).as_posix()}")
+    final = finalize_dir(root, cap, tag)
+    print(f"capsule written: {final.relative_to(root).as_posix()}")
     print(f"{len(written) + 1} files, {plan['total_bytes']} bytes copied; every file re-hashed and matched")
     print(f"gaps ({len(plan['gaps'])}):")
     for g in plan["gaps"]:
@@ -493,6 +518,9 @@ def main(argv=None) -> int:
         for line in e.lines:
             print(f"error: {line}", file=sys.stderr)
         return e.code
+    except OSError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 2
 
 
 if __name__ == "__main__":

@@ -45,7 +45,8 @@ python3 scripts/capsule/code_capsule.py audit <paper-id>
 ```
 
 Exit 0: continue to Step 3. Exit 1: the freeze does not match its manifest; show the lines and
-stop. Exit 2: show the error and stop (an unfrozen paper has no tag). Exit 3: go to Step 2.
+stop. Say that such a freeze cannot be packaged, that the remedy is a new freeze version, and that
+this is the author's decision. Exit 2: show the error and stop (an unfrozen paper has no tag). Exit 3: go to Step 2.
 
 ### Step 2 - Only on exit 3: build a manifest outside the freeze
 
@@ -53,7 +54,7 @@ Say: the freeze has no manifest, and a freeze is never edited, so a manifest is 
 under `outputs/code_capsule/`. Then, with `<tag>` the tag the audit named:
 
 1. `python3 scripts/capsule/freeze_manifest.py init <paper-id> --ref <tag> --out outputs/code_capsule/<tag>_spec.json`
-2. Fill the spec with the author from the scripts at the tag (read them with `git show <tag>:<path>`): `scripts` in run order, `source_script` and `produced_at` per output, `inputs`, `environment`. Show it and ask once whether it is right.
+2. Fill the spec with the author, following the format `init` printed, from the scripts at the tag (read them with `git show <tag>:<path>`): `scripts` in run order, `source_script` and `produced_at` per output, `inputs`, `environment`. Show it and ask once whether it is right.
 3. `python3 scripts/capsule/freeze_manifest.py build <paper-id> --version <n> --spec outputs/code_capsule/<tag>_spec.json --ref <tag> --out-dir outputs/code_capsule/<tag>_manifest`
 4. `python3 scripts/capsule/code_capsule.py audit <paper-id> --manifest outputs/code_capsule/<tag>_manifest/MANIFEST.json`
 
@@ -68,8 +69,10 @@ capsule?
 ### Step 4 - Build
 
 ```bash
-python3 scripts/capsule/code_capsule.py build <paper-id>
+python3 scripts/capsule/code_capsule.py build <paper-id> [--manifest outputs/code_capsule/<tag>_manifest/MANIFEST.json]
 ```
+
+Pass `--manifest` only when Step 2 ran.
 
 Show the capsule folder and the gaps. A folder that already exists and is not empty is never
 overwritten: the script appends `-2`, `-3`.
@@ -84,8 +87,11 @@ write outside the capsule. On a yes:
 bash outputs/code_capsule/<capsule-folder>/code/run
 ```
 
-Show `outputs/code_capsule/<capsule-folder>/results/verification.md`. Exit 1 from `code/run`
-means at least one output was DIFFERENT or MISSING: the bytes differ; do not say why.
+Show `outputs/code_capsule/<capsule-folder>/results/verification.md`. A non-zero exit is
+either a step that failed (no `results/verification.md` is written: show the step's output) or a
+failed comparison (show `results/verification.md` if it exists; DIFFERENT means the bytes differ,
+do not say why). Exit 3 means a step has no runner. The test run leaves the produced files inside
+that capsule folder; a clean copy to share is a new build.
 
 ### Step 6 - Gaps and findings
 

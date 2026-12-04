@@ -39,6 +39,7 @@ import subprocess
 import sys
 import sysconfig
 import tempfile
+import unicodedata
 from datetime import date
 from pathlib import Path
 
@@ -97,6 +98,10 @@ def md(text) -> str:
     return "".join(out)
 
 
+def join_text(*parts) -> str:
+    return "; ".join(p.strip() for p in parts if p and p.strip())
+
+
 def code(text) -> str:
     s = one_line(text)
     return md(s) if "`" in s else "`" + s.replace("|", "\\|") + "`"
@@ -124,7 +129,7 @@ def bad_path(s, allow_dot=False):
         s.encode("utf-8")
     except UnicodeEncodeError:
         return "is not valid text (lone surrogate)"
-    if any(ord(c) < 32 or ord(c) == 127 for c in s):
+    if any(unicodedata.category(c) == "Cc" for c in s):
         return "contains a control character"
     if "\\" in s:
         return "contains a backslash"
@@ -364,8 +369,8 @@ def _text_problem(v):
         v.encode("utf-8")
     except UnicodeEncodeError:
         return "is not valid text (lone surrogate)"
-    if "\x00" in v:
-        return "contains a NUL character"
+    if any(unicodedata.category(c) == "Cc" for c in v):
+        return "contains a control character"
     if len(v) > MAX_TEXT:
         return f"is longer than {MAX_TEXT} characters"
     return None
@@ -481,9 +486,6 @@ def spec_types(spec, pb) -> None:
             continue
         t_path(s.get("path"), f"{w}.path", pb)
         t_list(s.get("args", []), f"{w}.args", pb, t_text)
-        for j, a in enumerate(s.get("args", []) if isinstance(s.get("args"), list) else []):
-            if isinstance(a, str) and any(ord(c) < 32 or ord(c) == 127 for c in a):
-                pb.append(f"{w}.args[{j}]: contains a control character")
         t_path(s.get("cwd", "."), f"{w}.cwd", pb, allow_dot=True)
         t_text(s.get("description", ""), f"{w}.description", pb)
     t_list(spec.get("inputs", []), "inputs", pb)
@@ -619,6 +621,11 @@ def validate_spec(spec, frozen_files, script_src, input_src):
             seen_files[f] = i
             expanded.append({"declared_path": x["path"], "path": f, "src": src, "from": kind,
                              "description": x["description"]})
+    protected = set(script_paths) | {e["path"] for e in expanded}
+    for i, o in enumerate(spec["outputs"]):
+        if o["produced_at"] in protected:
+            pb.append(f"outputs[{i}].produced_at: {o['produced_at']!r} is a script or an included input "
+                      f"(the capsule clears produced_at files before a run)")
     for j, p in enumerate(spec["environment"]["python_path"]):
         if not script_src.is_dir(p):
             pb.append(f"environment.python_path[{j}]: {p!r} is not a directory in the repository")
@@ -728,7 +735,7 @@ def analyse(src, scripts, python_path, resolver):
     def find_exact(parts, roots):
         for r in roots:
             base = posixpath.join(r, *parts) if r else posixpath.join(*parts)
-            for cand in (base + ".py", base + "/__init__.py"):
+            for cand in (base + "/__init__.py", base + ".py"):
                 if src.is_file(cand):
                     return r, cand
         return None
@@ -802,6 +809,9 @@ def analyse(src, scripts, python_path, resolver):
                         hit = find_exact(parts + [n], [""])
                         if hit:
                             files += with_parents("", parts + [n], hit[1])
+                        elif (module is None and n != "*"
+                              and not src.is_file("/".join(base + ["__init__.py"]))):
+                            relative_gaps.append({"import": "." * level + n, "imported_by": f})
                     add_local(files)
                     continue
                 if not module:
@@ -809,11 +819,11 @@ def analyse(src, scripts, python_path, resolver):
                 parts = module.split(".")
                 hit = resolve_abs(parts, roots)
                 files = list(hit) if hit else []
-                if hit:
-                    for n in names:
-                        h2 = find_exact(parts + [n], roots)
-                        if h2:
-                            files += with_parents(h2[0], parts + [n], h2[1])
+                for n in names:
+                    h2 = find_exact(parts + [n], roots)
+                    if h2:
+                        files += with_parents(h2[0], parts + [n], h2[1])
+                if files:
                     add_local(files)
                 else:
                     top = parts[0]
@@ -860,7 +870,7 @@ def build_environment(spec_env, tp, relative_gaps, resolver):
 # -------------------------------------------------------------- manifest --
 
 def build_manifest(root, paper_id, version, spec, expanded, frozen_src, script_src,
-                   when, resolver=None):
+                   when, resolver=None, skipped=()):
     """Assemble the manifest object. All files are read from the given sources."""
     resolver = resolver or SystemResolver()
     gdir = gold_dir(paper_id)
@@ -889,6 +899,10 @@ def build_manifest(root, paper_id, version, spec, expanded, frozen_src, script_s
     for m in sorted(mods):
         digest, n = hash_chunks(script_src.chunks(m))
         modules.append({"path": m, "sha256": digest, "bytes": n, "imported_by": mods[m]})
+    for o in spec["outputs"]:
+        if o["produced_at"] in mods:
+            raise Fail(f"outputs {o['file']!r}: produced_at {o['produced_at']!r} is a module a script imports "
+                       f"(the capsule clears produced_at files before a run)")
     inputs = []
     for e in expanded:
         digest, n = hash_chunks(e["src"].chunks(e["path"]))
@@ -904,7 +918,7 @@ def build_manifest(root, paper_id, version, spec, expanded, frozen_src, script_s
         "built": {"date": date.today().isoformat(), "when": when,
                   "python": platform.python_version(),
                   "head_commit": head_commit(root)},
-        "frozen_files": frozen, "scripts": scripts, "modules": modules, "inputs": inputs,
+        "frozen_files": frozen, "skipped_files": sorted(skipped), "scripts": scripts, "modules": modules, "inputs": inputs,
         "environment": {"packages": pkgs, "python_path": spec["environment"]["python_path"],
                         "system": spec["environment"]["system"], "unresolved_imports": unresolved},
         "analysis": {"not_analysed": sorted(not_analysed, key=lambda x: x["path"]),
@@ -915,7 +929,7 @@ def build_manifest(root, paper_id, version, spec, expanded, frozen_src, script_s
 def validate_manifest(m, paper_id) -> list:
     """Problems with a manifest read from disk (untrusted data); empty means usable."""
     pb = []
-    req = ("schema", "paper_id", "version", "tag", "built", "frozen_files", "scripts", "modules",
+    req = ("schema", "paper_id", "version", "tag", "built", "frozen_files", "skipped_files", "scripts", "modules",
            "inputs", "environment", "analysis")
     if not t_obj(m, "manifest", pb, required=req):
         return pb
@@ -928,8 +942,6 @@ def validate_manifest(m, paper_id) -> list:
         pb.append("manifest.version: must be an integer of 1 or more")
     elif m.get("tag") != tag_name(paper_id, ver):
         pb.append(f"manifest.tag: must be {tag_name(paper_id, ver)!r}")
-    elif not isinstance(m.get("tag"), str):
-        pb.append("manifest.tag: must be a string")
     b = m.get("built")
     if t_obj(b, "built", pb, required=("date", "when", "python", "head_commit")):
         t_text(b.get("date"), "built.date", pb)
@@ -949,6 +961,7 @@ def validate_manifest(m, paper_id) -> list:
             t_nullable(f.get("produced_at"), f"{w}.produced_at", pb, t_path)
             t_text(f.get("description"), f"{w}.description", pb)
             t_text(f.get("note"), f"{w}.note", pb)
+    t_list(m.get("skipped_files"), "skipped_files", pb, t_text)
     t_list(m.get("scripts"), "scripts", pb)
     for i, s in enumerate(m["scripts"] if isinstance(m.get("scripts"), list) else []):
         w = f"scripts[{i}]"
@@ -993,6 +1006,13 @@ def validate_manifest(m, paper_id) -> list:
             t_path(x.get("declared_path"), f"{w}.declared_path", pb)
             t_path(x.get("path"), f"{w}.path", pb)
             t_text(x.get("description"), f"{w}.description", pb)
+    if not pb:
+        protected = ({s["path"] for s in m["scripts"]} | {x["path"] for x in m["modules"]}
+                     | {x["path"] for x in m["inputs"] if x["access"] == "included"})
+        for i, f in enumerate(m["frozen_files"]):
+            if f["produced_at"] in protected:
+                pb.append(f"frozen_files[{i}].produced_at: {f['produced_at']!r} is a script, module or "
+                          f"included input")
     env = m.get("environment")
     if t_obj(env, "environment", pb, required=("packages", "python_path", "system", "unresolved_imports")):
         t_list(env.get("packages"), "environment.packages", pb)
@@ -1048,6 +1068,12 @@ def render_md(m: dict) -> str:
         L.append(f"| {cell(f['file'])} | {f['role']} | `{f['sha256']}` | {f['bytes']} | "
                  f"{cell(f['source_script'] or '-')} | {cell(f['produced_at'] or '-')} | {cell(extra)} |")
     L.append("")
+    L.append("## Skipped files")
+    L.append("")
+    L.append("Dotfiles and `__pycache__` are not frozen files and are not listed above."
+             + ("" if m["skipped_files"] else " None were found."))
+    L.extend(f"- {code(x)}" for x in m["skipped_files"])
+    L.append("")
     L.append("## Scripts (run order)")
     L.append("")
     if m["scripts"]:
@@ -1081,7 +1107,7 @@ def render_md(m: dict) -> str:
                          f"{cell(x['description'])} |")
             else:
                 L.append(f"| {cell(x['path'])} | external | - | - | - | "
-                         f"{cell(x['how_to_obtain'])} {cell(x['description'])} |")
+                         f"{cell(join_text(x['how_to_obtain'], x['description']))} |")
     else:
         L.append("None declared.")
     L.append("")
@@ -1143,7 +1169,13 @@ def frozen_listing(src, paper_id):
     if probs:
         raise Fail(*[f"{gdir}: {p}" for p in probs])
     rels = [f[len(gdir) + 1:] for f in files]
-    return [r for r in rels if is_frozen_name(r)]
+    return ([r for r in rels if is_frozen_name(r)],
+            sorted(r for r in rels if r not in EXCLUDED_NAMES and not is_frozen_name(r)))
+
+
+def say_skipped(skipped) -> None:
+    if skipped:
+        print(f"skipped (dotfiles and __pycache__ are not frozen files): {len(skipped)}: " + ", ".join(skipped))
 
 
 # ---------------------------------------------------------------- commands --
@@ -1154,6 +1186,48 @@ def read_version(args) -> int:
     return args.version
 
 
+def check_out_path(root: Path, text: str, flag: str) -> Path:
+    """A path to write to: inside the project root, never in .git or in any gold_standard* folder."""
+    raw = rp(root, text)
+    try:
+        resolved = raw.resolve()
+        rel_parts = resolved.relative_to(root.resolve()).parts
+    except ValueError:
+        raise Fail(f"{flag} must be inside the project root")
+    except (OSError, RuntimeError) as e:
+        raise Fail(f"{flag} cannot be resolved: {e}")
+    for part in list(rel_parts) + list(Path(text).parts):
+        low = part.casefold()
+        if low == ".git":
+            raise Fail(f"{flag} must not be inside .git")
+        if low.startswith("gold_standard"):
+            raise Fail(f"{flag} must not be inside a gold_standard folder (frozen or archived)")
+    return resolved
+
+
+SPEC_FORMAT = """Spec format (JSON; follow it exactly, unknown fields are rejected):
+  schema        1
+  outputs       one entry per frozen file, and no other entries
+    file          path relative to papers/<id>/gold_standard/
+    source_script a path listed in scripts, or null (then note is required and produced_at is null)
+    produced_at   repo path the script writes, or null (then note is required); unique; not a script
+                  or an included input
+    description   text; note   text
+  scripts       in run order; each path unique, a regular file in the repo
+    path          repo path;  args  list of strings (default [])
+    cwd           repo directory the step runs in (default ".");  description  text
+  inputs        files and directories the scripts read
+    path          repo file or directory
+    access        "included" (must exist; a directory is expanded to its files) or "external"
+    how_to_obtain required and non-empty when access is "external";  description  text
+  environment
+    packages      list of "name==version";  python_path  list of repo directories (no ':')
+    system        list of free-text notes
+Every path is repo-relative POSIX: no absolute path, no "..", no backslash, nothing in .git, no
+leading "-", no symlink. No string may hold a control character.
+Dotfiles and __pycache__ in the freeze are skipped and recorded under skipped_files."""
+
+
 def cmd_init(args, root: Path) -> int:
     pid = check_id(args.paper_id)
     if args.ref:
@@ -1161,10 +1235,8 @@ def cmd_init(args, root: Path) -> int:
         src = GitTree(root, args.ref)
     else:
         src = WorkTree(root)
-    rels = frozen_listing(src, pid)
-    out = rp(root, args.out)
-    if any(p == "gold_standard" for p in out.resolve().parts):
-        raise Fail("--out must not be inside a gold_standard folder")
+    rels, skipped = frozen_listing(src, pid)
+    out = check_out_path(root, args.out, "--out")
     skeleton = {"schema": SCHEMA,
                 "outputs": [{"file": r, "source_script": None, "produced_at": None,
                              "description": "", "note": ""} for r in sorted(rels)],
@@ -1180,6 +1252,8 @@ def cmd_init(args, root: Path) -> int:
     with os.fdopen(fd, "w", encoding="utf-8") as fh:
         fh.write(dumps(skeleton))
     print(f"wrote spec skeleton: {out} ({len(rels)} frozen files listed)")
+    say_skipped(skipped)
+    print(SPEC_FORMAT)
     return 0
 
 
@@ -1195,9 +1269,7 @@ def cmd_build(args, root: Path, resolver=None) -> int:
         if args.ref != tag:
             raise Fail(f"--ref must be the freeze tag {tag}")
         check_ref(root, args.ref)
-        out_dir = rp(root, args.out_dir).resolve()
-        if any(p == "gold_standard" for p in out_dir.parts):
-            raise Fail("--out-dir must not be inside a gold_standard folder")
+        out_dir = check_out_path(root, args.out_dir, "--out-dir")
         tree = GitTree(root, args.ref)
         work = WorkTree(root)
 
@@ -1217,7 +1289,7 @@ def cmd_build(args, root: Path, resolver=None) -> int:
         def input_src(path):
             return (work, "working_tree") if work.exists_any(path) else (None, None)
         frozen_src = script_src = work
-    rels = frozen_listing(frozen_src, pid)
+    rels, skipped = frozen_listing(frozen_src, pid)
     spec, expanded, problems = validate_spec(spec_raw, rels, script_src, input_src)
     if problems:
         raise Fail(*problems)
@@ -1234,7 +1306,10 @@ def cmd_build(args, root: Path, resolver=None) -> int:
         if problems:
             raise Fail(*problems)
     m = build_manifest(root, pid, version, spec, expanded, frozen_src, script_src,
-                       "after_freeze" if after else "at_freeze", resolver)
+                       "after_freeze" if after else "at_freeze", resolver, skipped)
+    problems = validate_manifest(m, pid)
+    if problems:
+        raise Fail("the manifest built from this spec is not valid:", *problems)
     jtext, mtext = dumps(m).encode("ascii"), render_md(m).encode("utf-8")
     if after:
         target = out_dir
@@ -1244,6 +1319,7 @@ def cmd_build(args, root: Path, resolver=None) -> int:
     write_atomic(target / "MANIFEST.md", mtext)
     print(f"wrote {target / 'MANIFEST.json'}")
     print(f"wrote {target / 'MANIFEST.md'}")
+    say_skipped(skipped)
     print(f"{len(m['frozen_files'])} frozen files, {len(m['scripts'])} scripts, {len(m['modules'])} modules, "
           f"{len(m['inputs'])} inputs, {len(m['environment']['unresolved_imports'])} unresolved imports")
     if not after:
@@ -1325,7 +1401,8 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="Freeze manifest: init, build, check.")
     ap.add_argument("--root", type=Path, default=DEFAULT_ROOT, help="project root (default: this repository)")
     sub = ap.add_subparsers(dest="cmd", required=True)
-    i = sub.add_parser("init", help="write a spec skeleton")
+    i = sub.add_parser("init", help="write a spec skeleton", epilog=SPEC_FORMAT,
+                       formatter_class=argparse.RawDescriptionHelpFormatter)
     i.add_argument("paper_id")
     i.add_argument("--out", required=True)
     i.add_argument("--ref", default=None)
@@ -1347,6 +1424,9 @@ def main(argv=None) -> int:
         for line in e.lines:
             print(f"error: {line}", file=sys.stderr)
         return e.code
+    except OSError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 2
 
 
 if __name__ == "__main__":

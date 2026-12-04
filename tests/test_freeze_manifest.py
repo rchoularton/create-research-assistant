@@ -275,7 +275,7 @@ def test_after_freeze_refusals(proj):
     t = freeze_without_manifest(proj)
     for out in (f"{GOLD}/m", "x/gold_standard/m", "../gold_standard"):
         p = build(proj, H.good_spec(), "--ref", t, "--out-dir", out)
-        assert p.returncode == 2 and "gold_standard" in p.stderr
+        assert p.returncode == 2 and ("gold_standard" in p.stderr or "project root" in p.stderr)
     assert not (proj / GOLD / "m").exists()
     assert build(proj, H.good_spec(), "--ref", t).returncode == 2
     assert build(proj, H.good_spec(), "--out-dir", "o").returncode == 2
@@ -379,14 +379,14 @@ def test_stdlib_fallback_without_stdlib_module_names(monkeypatch):
 
 def test_free_text_is_escaped_in_the_markdown(proj):
     spec = H.good_spec()
-    spec["outputs"][0]["description"] = "<script>alert(1)</script> [x](http://e.com) | a\n# heading `c` *b*"
+    spec["outputs"][0]["description"] = "<script>alert(1)</script> [x](http://e.com) | a # heading `c` *b*"
     spec["inputs"][0]["description"] = "![img](http://e.com/a.png)"
     spec["environment"]["system"] = ["line\u2028# H2"]
     assert build(proj, spec).returncode == 0
     text = (proj / GOLD / "MANIFEST.md").read_text()
     assert "<script>" not in text and "&lt;script>" in text
     assert "[x](" not in text and "\\[x\\]" in text
-    assert "\n# heading" not in text and "\u2028" not in text and "![img]" not in text
+    assert "\u2028" not in text and "![img]" not in text
     assert "a\\|" not in text or "\\|" in text
     data = manifest(proj)
     assert data["frozen_files"][1]["description"].startswith("<script>")
@@ -505,3 +505,180 @@ def test_check_with_a_manifest_path_compares_that_manifest(frozen):
     (frozen / "m.json").write_text(json.dumps(m))
     p = check(frozen, "--manifest", "m.json")
     assert p.returncode == 1 and "script scripts/analysis/01_build.py" in p.stdout
+
+
+# ------------------------------------------------------- fix round 1 --
+
+OUT_REFUSED = [f"{GOLD}/m", "papers/my-paper/GOLD_STANDARD/m", "papers/my-paper/gold_standard_archived_2026-12-01/m",
+               "papers/my-paper/Gold_Standard_x", ".git/hooks/m", ".GIT/m", "../outside", "x/../../outside"]
+
+
+@pytest.mark.parametrize("out", OUT_REFUSED)
+def test_item1_out_dir_is_refused_inside_the_freeze_git_or_outside_root(proj, out):
+    t = freeze_without_manifest(proj)
+    (proj / "papers/my-paper/gold_standard_archived_2026-12-01").mkdir()
+    before = sorted(str(p) for p in proj.rglob("*") if ".git" not in p.parts[len(proj.parts):])
+    p = build(proj, H.good_spec(), "--ref", t, "--out-dir", out)
+    assert p.returncode == 2 and "error:" in p.stderr
+    after = sorted(str(p) for p in proj.rglob("*") if ".git" not in p.parts[len(proj.parts):])
+    assert [x for x in after if "spec.json" not in x] == [x for x in before if "spec.json" not in x]
+    assert not (proj / ".git/hooks/m").exists() and not (proj / "papers/my-paper/GOLD_STANDARD/MANIFEST.json").is_file()
+
+
+@pytest.mark.parametrize("out", ["papers/my-paper/GOLD_STANDARD/s.json", "papers/my-paper/gold_standard_archived/s.json",
+                                 ".git/hooks/pre-commit", ".Git/x", "../s.json"])
+def test_item1_init_out_is_refused(proj, out):
+    (proj / "papers/my-paper/gold_standard_archived").mkdir()
+    p = H.run(H.FREEZE, proj, "init", "my-paper", "--out", out)
+    assert p.returncode == 2 and "error:" in p.stderr
+    assert not (proj / ".git/hooks/pre-commit").exists() and not (proj / ".Git/x").exists()
+    assert not list((proj / "papers/my-paper").rglob("s.json"))
+
+
+def test_item1_symlink_into_the_freeze_is_refused_and_at_freeze_still_writes_to_the_freeze(proj):
+    t = freeze_without_manifest(proj)
+    (proj / "link").symlink_to(proj / GOLD)
+    p = build(proj, H.good_spec(), "--ref", t, "--out-dir", "link/m")
+    assert p.returncode == 2 and not (proj / GOLD / "m").exists()
+    (proj / "papers/my-paper/outputs").mkdir(exist_ok=True)
+    H.git(proj, "tag", "-d", t)
+    assert build(proj, H.good_spec()).returncode == 0 and (proj / GOLD / "MANIFEST.json").is_file()
+
+
+def test_item2_oserror_is_a_plain_error_line(proj):
+    t = freeze_without_manifest(proj)
+    (proj / "afile").write_text("x")
+    p = build(proj, H.good_spec(), "--ref", t, "--out-dir", "afile")
+    assert p.returncode == 2 and p.stderr.startswith("error:")
+    p = H.run(H.FREEZE, proj, "init", "my-paper", "--out", "afile/s.json")
+    assert p.returncode == 2 and p.stderr.startswith("error:")
+    p = build(proj, H.good_spec(), "--ref", t, "--out-dir", "afile/sub")
+    assert p.returncode == 2 and p.stderr.startswith("error:")
+
+
+def test_item9_control_characters_are_rejected_everywhere(proj):
+    for field in ("description", "note"):
+        spec = H.good_spec()
+        spec["outputs"][0][field] = "x\x1b]0;x\x07"
+        p = build(proj, spec)
+        assert p.returncode == 2 and "control character" in p.stderr
+    for fn in (mut(lambda s: s["environment"]["system"].append("a\x85b")),
+               mut(lambda s: s["scripts"][0]["args"].append("a\tb")),
+               mut(lambda s: s["scripts"][0].update(description="a\nb")),
+               mut(lambda s: s["inputs"][0].update(how_to_obtain="a\x7fb"))):
+        p = build(proj, fn(H.good_spec()))
+        assert p.returncode == 2 and "control character" in p.stderr
+    assert not (proj / GOLD / "MANIFEST.json").exists()
+    H.freeze(proj)
+    m = manifest(proj)
+    for edit in (lambda x: x["built"].update(python="\x1b]0;x\x07"),
+                 lambda x: x["frozen_files"][0].update(description="a\nb"),
+                 lambda x: x["skipped_files"].append("a\x01"),
+                 lambda x: x["scripts"][0]["args"].append("\x1b")):
+        bad = copy.deepcopy(m)
+        edit(bad)
+        (proj / "bad.json").write_text(json.dumps(bad))
+        p = check(proj, "--manifest", "bad.json")
+        assert p.returncode == 2 and "control character" in p.stderr
+
+
+def test_item10_skipped_files_are_recorded_and_printed(proj):
+    H.write(proj, f"{GOLD}/.hidden.csv", "x")
+    H.write(proj, f"{GOLD}/sub/__pycache__/a.pyc", "x")
+    p = H.run(H.FREEZE, proj, "init", "my-paper", "--out", "spec.json")
+    assert "skipped" in p.stdout and ".hidden.csv" in p.stdout and "__pycache__/a.pyc" in p.stdout
+    p = build(proj, H.good_spec())
+    assert p.returncode == 0 and ".hidden.csv" in p.stdout and "skipped" in p.stdout
+    assert manifest(proj)["skipped_files"] == [".hidden.csv", "sub/__pycache__/a.pyc"]
+    md_text = (proj / GOLD / "MANIFEST.md").read_text()
+    assert "## Skipped files" in md_text and ".hidden.csv" in md_text
+    H.git(proj, "add", "-A", "-f")
+    H.git(proj, "commit", "-q", "-m", "x")
+    assert check(proj).returncode == 0
+
+
+def test_item11_init_prints_and_help_shows_the_spec_format(proj):
+    p = H.run(H.FREEZE, proj, "init", "my-paper", "--out", "spec.json")
+    h = H.run(H.FREEZE, proj, "init", "--help")
+    for out in (p.stdout, h.stdout):
+        for want in ("Spec format", "source_script", "produced_at", "how_to_obtain", "access", "python_path",
+                     "\"included\"", "\"external\"", "cwd", "args", "control character"):
+            assert want in out, want
+
+
+def test_item4_produced_at_may_not_be_a_script_a_module_or_an_included_input(proj, monkeypatch):
+    spec = H.good_spec()
+    spec["outputs"][0]["produced_at"] = "scripts/analysis/01_build.py"
+    p = build(proj, spec)
+    assert p.returncode == 2 and "is a script or an included input" in p.stderr
+    spec = H.good_spec()
+    spec["outputs"][0]["produced_at"] = "data/survey.csv"
+    assert "is a script or an included input" in build(proj, spec).stderr
+    spec = H.good_spec()
+    spec["outputs"][0]["produced_at"] = "scripts/analysis/helpers.py"
+    H.write(proj, "scripts/analysis/helpers.py", H.RESULTS)  # same bytes as the frozen copy, so only the rule fires
+    p = build(proj, spec)
+    assert p.returncode == 2 and "is a module a script imports" in p.stderr
+    H.write(proj, "scripts/analysis/helpers.py", H.HELPERS_PY)
+    assert not (proj / GOLD / "MANIFEST.json").exists()
+    H.freeze(proj)
+    m = manifest(proj)
+    for target in ("scripts/analysis/01_build.py", "scripts/analysis/helpers.py", "data/survey.csv"):
+        bad = copy.deepcopy(m)
+        bad["frozen_files"][1]["produced_at"] = target
+        (proj / "bad.json").write_text(json.dumps(bad))
+        p = check(proj, "--manifest", "bad.json")
+        assert p.returncode == 2 and "is a script, module or included input" in p.stderr, target
+
+
+def spec_with_scripts(extra_files, source):
+    spec = H.good_spec()
+    spec["scripts"][0]["path"] = "scripts/analysis/01_build.py"
+    return spec
+
+
+def test_item6_namespace_directory_without_init_resolves_from_import(proj, monkeypatch):
+    H.write(proj, "scripts/analysis/utils/helper.py", "x = 1\n")
+    H.write(proj, "scripts/analysis/01_build.py", "from utils import helper\n")
+    m = build_with(proj, H.good_spec(), Fake(), monkeypatch)
+    assert [x["path"] for x in m["modules"]] == ["scripts/analysis/utils/helper.py"]
+    assert m["environment"]["unresolved_imports"] == []
+    H.write(proj, "scripts/analysis/01_build.py", "from utils import nothing\n")
+    m = build_with(proj, H.good_spec(), Fake(), monkeypatch)
+    assert [u["import"] for u in m["environment"]["unresolved_imports"]] == ["utils"]
+
+
+def test_item6_namespace_directory_in_a_package_directory_and_subpackage(proj, monkeypatch):
+    H.write(proj, "scripts/analysis/utils/sub/__init__.py", "")
+    H.write(proj, "scripts/analysis/utils/sub/deep.py", "")
+    H.write(proj, "scripts/analysis/01_build.py", "from utils.sub import deep\nimport utils.sub.deep\n")
+    m = build_with(proj, H.good_spec(), Fake(), monkeypatch)
+    assert {x["path"] for x in m["modules"]} == {"scripts/analysis/utils/sub/__init__.py", "scripts/analysis/utils/sub/deep.py"}
+
+
+def test_item7_a_package_wins_over_a_module_of_the_same_name(proj, monkeypatch):
+    H.write(proj, "scripts/analysis/pk.py", "")
+    H.write(proj, "scripts/analysis/pk/__init__.py", "")
+    H.write(proj, "scripts/analysis/01_build.py", "import pk\n")
+    m = build_with(proj, H.good_spec(), Fake(), monkeypatch)
+    assert [x["path"] for x in m["modules"]] == ["scripts/analysis/pk/__init__.py"]
+
+
+def test_item8_from_dot_import_unresolved_is_reported_unless_the_directory_is_a_package(proj, monkeypatch):
+    H.write(proj, "scripts/analysis/01_build.py", "from . import nothing\nfrom . import helpers\nfrom . import *\n")
+    m = build_with(proj, H.good_spec(), Fake(), monkeypatch)
+    un = m["environment"]["unresolved_imports"]
+    assert [u["import"] for u in un] == [".nothing"] and un[0]["imported_by"] == ["scripts/analysis/01_build.py"]
+    assert "relative import" in un[0]["reason"]
+    assert [x["path"] for x in m["modules"]] == ["scripts/analysis/helpers.py"]
+    H.write(proj, "scripts/analysis/__init__.py", "")
+    m = build_with(proj, H.good_spec(), Fake(), monkeypatch)
+    assert m["environment"]["unresolved_imports"] == []
+
+
+def test_nits_how_to_obtain_and_description_are_separated(proj):
+    spec = H.good_spec()
+    spec["inputs"].append({"path": "data/big.csv", "access": "external", "how_to_obtain": "download it",
+                           "description": "the large file"})
+    assert build(proj, spec).returncode == 0
+    assert "download it; the large file" in (proj / GOLD / "MANIFEST.md").read_text()

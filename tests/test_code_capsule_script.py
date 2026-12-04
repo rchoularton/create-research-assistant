@@ -446,3 +446,137 @@ def test_build_writes_only_under_the_capsule_folder(frozen):
     assert capsule(frozen, "build", "my-paper").returncode == 0
     new = set(tree_listing(frozen)) - before
     assert all(n.startswith("outputs/code_capsule") for n in new), sorted(new)[:5]
+
+
+# ------------------------------------------------------- fix round 1 --
+
+def test_item2_outputs_that_are_files_give_a_plain_error(frozen):
+    import shutil
+    shutil.rmtree(frozen / "outputs")
+    (frozen / "outputs").write_text("x")
+    p = capsule(frozen, "build", "my-paper")
+    assert p.returncode == 2 and p.stderr.startswith("error:")
+    (frozen / "outputs").unlink()
+    (frozen / "outputs").mkdir()
+    (frozen / "outputs/code_capsule").write_text("x")
+    p = capsule(frozen, "build", "my-paper")
+    assert p.returncode == 2 and p.stderr.startswith("error:")
+
+
+def freeze_with_edited_manifest(root, edit):
+    H.save_spec(root, H.good_spec(), "s.json")
+    assert H.run(H.FREEZE, root, "build", "my-paper", "--version", "1", "--spec", "s.json").returncode == 0
+    (root / "s.json").unlink()
+    mp = root / GOLD / "MANIFEST.json"
+    m = json.loads(mp.read_text())
+    edit(m)
+    mp.write_text(json.dumps(m))
+    H.git(root, "add", "-A")
+    H.git(root, "commit", "-q", "-m", "freeze")
+    H.git(root, "tag", TAG)
+
+
+def test_item3_a_failed_build_leaves_no_partial_capsule(tmp_path):
+    root = H.make_project(tmp_path)
+    freeze_with_edited_manifest(root, lambda m: m["scripts"][0].update(cwd="data/survey.csv"))
+    base = root / "outputs/code_capsule"
+    base.mkdir(parents=True)
+    (base / "other-capsule").mkdir()
+    (base / "other-capsule/keep.txt").write_text("keep")
+    p = capsule(root, "build", "my-paper")
+    assert p.returncode == 2 and p.stderr.startswith("error:")
+    assert sorted(x.name for x in base.iterdir()) == ["other-capsule"]
+    assert (base / "other-capsule/keep.txt").read_text() == "keep"
+
+
+def test_item3_a_failure_while_writing_removes_the_temporary_folder(frozen, monkeypatch):
+    for k, v in H.GIT_ENV.items():
+        monkeypatch.setenv(k, v)
+    real = CC.FM.hash_chunks
+    calls = {"n": 0}
+
+    def flaky(chunks):
+        calls["n"] += 1
+        if calls["n"] > 6:
+            raise OSError("disk full")
+        return real(chunks)
+    seen = {}
+    orig = CC.build_into
+
+    def spy(*a, **k):
+        seen["cap"] = a[2]
+        return orig(*a, **k)
+    monkeypatch.setattr(CC, "build_into", spy)
+    monkeypatch.setattr(CC.FM, "hash_chunks", flaky)
+    import argparse
+    ns = argparse.Namespace(paper_id="my-paper", version=None, manifest=None)
+    with pytest.raises(OSError):
+        CC.cmd_build(ns, frozen)
+    assert not seen["cap"].exists()
+    assert list((frozen / "outputs/code_capsule").iterdir()) == []
+
+
+def test_item3_a_successful_build_leaves_no_temporary_folder(frozen):
+    assert capsule(frozen, "build", "my-paper").returncode == 0
+    assert sorted(x.name for x in (frozen / "outputs/code_capsule").iterdir()) == [TAG]
+
+
+def test_item4_run_clears_declared_outputs_so_a_stale_file_cannot_match(frozen, tmp_path):
+    assert capsule(frozen, "build", "my-paper").returncode == 0
+    cap = frozen / "outputs/code_capsule" / TAG
+    run = (cap / "code/run").read_text()
+    assert run.index("rm -f -- \"$PROJECT\"/outputs/results.csv") < run.index("printf 'Step %s")
+    assert run_capsule(cap, tmp_path).returncode == 0
+    assert (cap / "code/project/outputs/results.csv").is_file()
+    (cap / "code/project/scripts/analysis/01_build.py").write_text("pass\n")
+    r = run_capsule(cap, tmp_path)
+    assert r.returncode == 1
+    assert json.loads((cap / "results/verification.json").read_text())["outputs"][0]["status"] == "MISSING"
+
+
+def test_item5_verify_rejects_non_object_capsule_json_and_surrogates_before_writing(tmp_path):
+    for payload in ("[]", "null", "5", '"x"', "true"):
+        cap = tmp_path / "c"
+        cap.mkdir(exist_ok=True)
+        (cap / "capsule.json").write_text(payload)
+        p = verify(cap)
+        assert p.returncode == 2 and p.stderr.startswith("error:") and "Traceback" not in p.stderr
+        assert not (cap / "results").exists()
+    for field in ("file", "produced_at"):
+        entry = {"file": "a", "sha256": sha("a"), "produced_at": "out/a"}
+        entry[field] = "\ud800"
+        cap = tmp_path / f"s{field}"
+        cap.mkdir()
+        (cap / "capsule.json").write_text(json.dumps({"outputs": [entry]}))
+        p = verify(cap)
+        assert p.returncode == 2 and "Traceback" not in p.stderr
+        assert not (cap / "results").exists()
+    cap = tmp_path / "ok"
+    cap.mkdir()
+    (cap / "capsule.json").write_text(json.dumps({"outputs": [{"file": "a", "sha256": sha("a"), "produced_at": 5}]}))
+    assert verify(cap).returncode == 2
+
+
+def test_nits_external_input_text_is_separated_in_the_capsule_readme(tmp_path):
+    root = H.make_project(tmp_path)
+    spec = H.good_spec()
+    spec["inputs"].append({"path": "data/big.csv", "access": "external", "how_to_obtain": "download it",
+                           "description": "the large file"})
+    H.freeze(root, spec=spec)
+    assert capsule(root, "build", "my-paper").returncode == 0
+    readme = (root / "outputs/code_capsule" / TAG / "data/README.md").read_text()
+    assert "download it. Place it at" in readme and "Description: the large file" in readme
+
+
+def test_item10_audit_lists_skipped_files(tmp_path):
+    root = H.make_project(tmp_path)
+    H.write(root, f"{GOLD}/.hidden.csv", "x")
+    spec = H.good_spec()
+    H.save_spec(root, spec, "s.json")
+    assert H.run(H.FREEZE, root, "build", "my-paper", "--version", "1", "--spec", "s.json").returncode == 0
+    (root / "s.json").unlink()
+    H.git(root, "add", "-A", "-f")
+    H.git(root, "commit", "-q", "-m", "x")
+    H.git(root, "tag", TAG)
+    p = capsule(root, "audit", "my-paper")
+    assert p.returncode == 0 and "Skipped files, not frozen files (1): .hidden.csv" in p.stdout

@@ -53,20 +53,38 @@ def sha256_of(path: Path):
     return h.hexdigest()
 
 
+def text_ok(v) -> bool:
+    if not isinstance(v, str):
+        return False
+    try:
+        v.encode("utf-8")
+    except UnicodeEncodeError:
+        return False
+    return True
+
+
+def load_outputs(cap: Path) -> list:
+    """The validated outputs of capsule.json; ValueError when the file is not usable."""
+    data = json.loads((cap / "capsule.json").read_text(encoding="utf-8"))
+    if not isinstance(data, dict) or not isinstance(data.get("outputs"), list):
+        raise ValueError("it must be an object with an outputs list")
+    for o in data["outputs"]:
+        if not isinstance(o, dict) or not text_ok(o.get("file")) or not text_ok(o.get("sha256")):
+            raise ValueError("an output entry needs text values for file and sha256")
+        pa = o.get("produced_at")
+        if pa is not None and not text_ok(pa):
+            raise ValueError("produced_at must be text or null")
+    return data["outputs"]
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="Verify a capsule's outputs against the frozen files.")
     ap.add_argument("--capsule", type=Path, default=Path(__file__).resolve().parent.parent)
     args = ap.parse_args(argv)
     cap = args.capsule.resolve()
     try:
-        data = json.loads((cap / "capsule.json").read_text(encoding="utf-8"))
-        outputs = data["outputs"]
-        if not isinstance(outputs, list):
-            raise ValueError("outputs is not a list")
-        for o in outputs:
-            if not isinstance(o, dict) or not isinstance(o.get("file"), str) or not isinstance(o.get("sha256"), str):
-                raise ValueError("an output entry lacks file or sha256")
-    except (OSError, ValueError, KeyError, RecursionError) as e:
+        outputs = load_outputs(cap)
+    except (OSError, ValueError, KeyError, TypeError, RecursionError) as e:
         print(f"error: capsule.json cannot be used: {e}", file=sys.stderr)
         return 2
 
@@ -86,15 +104,12 @@ def main(argv=None) -> int:
                      "expected_sha256": o["sha256"], "actual_sha256": got})
 
     ok = bool(rows) and all(r["status"] == "MATCH" for r in rows)
-    res = cap / "results"
-    res.mkdir(exist_ok=True)
     summary = {"checked": len(rows), "match": sum(r["status"] == "MATCH" for r in rows),
                "different": sum(r["status"] == "DIFFERENT" for r in rows),
                "missing": sum(r["status"] == "MISSING" for r in rows),
                "not_reproduced": len(not_reproduced)}
-    (res / "verification.json").write_text(json.dumps(
-        {"summary": summary, "outputs": rows, "not_reproduced": sorted(not_reproduced)},
-        indent=2, ensure_ascii=True) + "\n", encoding="utf-8")
+    jtext = json.dumps({"summary": summary, "outputs": rows, "not_reproduced": sorted(not_reproduced)},
+                       indent=2, ensure_ascii=True) + "\n"
     lines = ["# Capsule verification", "",
              "DIFFERENT means the bytes of the produced file differ from the frozen file. "
              "This check does not judge why.", ""]
@@ -110,7 +125,16 @@ def main(argv=None) -> int:
         lines.append("Not reproduced by this capsule (no `produced_at`):")
         lines += [f"- {md(f)}" for f in sorted(not_reproduced)]
         lines.append("")
-    (res / "verification.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    mtext = "\n".join(lines) + "\n"
+    try:
+        jb, mb = jtext.encode("utf-8"), mtext.encode("utf-8")
+        res = cap / "results"
+        res.mkdir(exist_ok=True)
+        (res / "verification.json").write_bytes(jb)
+        (res / "verification.md").write_bytes(mb)
+    except (OSError, UnicodeError) as e:
+        print(f"error: results cannot be written: {e}", file=sys.stderr)
+        return 2
     print(f"verification: {summary['match']} of {summary['checked']} checked outputs match "
           f"({summary['different']} different, {summary['missing']} missing, "
           f"{summary['not_reproduced']} not reproduced)")

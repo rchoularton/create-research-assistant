@@ -15,9 +15,9 @@ Phase 7 — the gate between analysis and drafting. This makes a paper's analysi
 2. **Verify the headline numbers.** Pull every number that will appear in the paper from the freshly produced outputs. Record them. (This is the canonical set the `/draft` skill must quote.)
 3. **Archive the outputs.** Copy the verified outputs into `papers/{id}/gold_standard/` with a short `FREEZE_NOTES.md`: date, input data versions, script commit, and the headline numbers.
 4. **Write the manifest.** The manifest records what the freeze holds and how it was made, so `/code-capsule` can package it later. Use the interpreter that ran the pipeline, and literal paths:
-   - `python3 scripts/capsule/freeze_manifest.py init {id} --out <spec path outside gold_standard>` writes a spec skeleton.
-   - Fill it with the author from the scripts actually run (`scripts` in run order, `source_script` and `produced_at` per output, `inputs`, `environment`). Show it and ask once.
-   - `python3 scripts/capsule/freeze_manifest.py build {id} --version {n} --spec <spec path>` writes `MANIFEST.json` and `MANIFEST.md` into `gold_standard/`. Exit 2 lists spec problems: fix and rerun.
+   - `python3 scripts/capsule/freeze_manifest.py init {id} --out papers/{id}/outputs/manifest_spec_v{n}.json` writes a spec skeleton and prints the spec format.
+   - Fill it with the author, following the format `init` printed, from the scripts actually run (`scripts` in run order, `source_script` and `produced_at` per output, `inputs`, `environment`). Show it and ask once.
+   - `python3 scripts/capsule/freeze_manifest.py build {id} --version {n} --spec papers/{id}/outputs/manifest_spec_v{n}.json` writes `MANIFEST.json` and `MANIFEST.md` into `gold_standard/`. Exit 2 lists spec problems: fix and rerun.
    - Add the declared scripts and modules to the freeze commit (the build lists any not yet committed).
 5. **Git-tag it.** Commit the frozen state, then run `python3 scripts/capsule/freeze_manifest.py check {id} --ref HEAD`. On a mismatch, fix, recommit and check again; do not tag. When clean, tag it, e.g. `git tag {id}-gold-v1`. The tag is the immutable reference.
 6. **Update STATUS.md.** Set `phase: 7` and `status: gold_standard_v1`. Tick the Phase 7 box.

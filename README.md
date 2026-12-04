@@ -104,7 +104,7 @@ See [`research-config.example.yml`](research-config.example.yml) for every field
 - **Review suites and enforced rigor** (as of 0.9): `/peer-review` runs three referee agents plus a handling editor; a hook blocks an editor or QC-team verdict when an earlier-stage report is missing; the reviewer agents run with the edit tools disabled.
 - **Session memory** (as of 0.11, opt-in): a Stop hook captures each exchange as short summary bullets, and `/recall` searches them. See the [session memory guide](https://rchoularton.github.io/wren/guides/session-memory/).
 - **Library automation** (as of 0.12, opt-in, needs the Zotero provider): `/pdf-fill` attaches open-access PDFs, and `/librarian-team` proposes metadata fixes, new papers and duplicate merges into an approval queue you review; an optional weekly scheduled run only proposes. The tests use fakes and none of it has been run against a live library, so start with a dry run on one paper. See the [library automation guide](https://rchoularton.github.io/wren/guides/library-automation/).
-- **Planned** (see the [roadmap](https://rchoularton.github.io/wren/roadmap/)): `journal-submission-prep and reference-manager agents, parallel sessions, a second-brain memory lens, and multi-author collaboration.
+- **Planned** (see the [roadmap](https://rchoularton.github.io/wren/roadmap/)): journal-submission-prep and reference-manager agents, parallel sessions, a second-brain memory lens, and multi-author collaboration.
 
 Full guides on the [documentation site](https://rchoularton.github.io/wren/).
 

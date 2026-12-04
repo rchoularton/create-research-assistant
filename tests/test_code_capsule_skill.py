@@ -146,3 +146,22 @@ def test_docs_state_the_limits_plainly():
     for phrase in ("Python scripts only", "not tested on Code Ocean", "Git LFS", "Windows", "not Code Ocean compatible",
                    "Dynamic imports"):
         assert phrase.lower() in docs.lower(), phrase
+
+
+# ------------------------------------------------------- fix round 1 --
+
+def test_items_11_to_14_skill_and_readme_text():
+    s1 = " ".join(step(1).split())
+    assert "cannot be packaged" in s1 and "new freeze version" in s1 and "author's decision" in s1
+    assert "[--manifest outputs/code_capsule/<tag>_manifest/MANIFEST.json]" in step(4)
+    s5 = " ".join(step(5).split())
+    for phrase in ("either a step that failed (no `results/verification.md` is written: show the step's output)",
+                   "failed comparison (show `results/verification.md` if it exists", "Exit 3 means a step has no runner",
+                   "leaves the produced files inside that capsule folder", "a clean copy to share is a new build"):
+        assert phrase in s5, phrase
+    assert "following the format `init` printed" in step(2)
+    g = text(GOLD)
+    assert "following the format `init` printed" in g
+    assert "papers/{id}/outputs/manifest_spec_v{n}.json" in g and g.count("manifest_spec_v{n}.json") >= 2
+    planned = [ln for ln in text(REPO_ROOT / "README.md").splitlines() if "**Planned**" in ln]
+    assert planned and planned[0].count("`") % 2 == 0 and "`journal-submission-prep" not in planned[0]
