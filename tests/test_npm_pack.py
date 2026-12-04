@@ -41,5 +41,9 @@ def test_pack_contents():
         "scripts/audit/consistency_check.py",
         ".claude/skills/consistency-check/SKILL.md",
         ".claude/skills/consistency-check/PROMPTS.md",
+        "scripts/capsule/freeze_manifest.py",
+        "scripts/capsule/code_capsule.py",
+        "scripts/capsule/capsule_verify.py",
+        ".claude/skills/code-capsule/SKILL.md",
     ):
         assert required in paths, f"missing from tarball: {required}"

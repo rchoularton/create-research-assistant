@@ -39,7 +39,7 @@ SKILL_GROUPS = [
     ("Orient", ["/research", "/paper", "/setup"]),
     ("Discover", ["/literature-scan", "/lit-digest", "/zotero-audit", "/pdf-fill", "/librarian-team"]),
     ("Write and submit", ["/draft", "/figure", "/ref-check", "/cover-letter", "/revision-response", "/peer-review"]),
-    ("Rigor and memory", ["/gold-standard", "/qc-team", "/claim-audit", "/consistency-check", "/methods-audit", "/rigor-check",
+    ("Rigor and memory", ["/gold-standard", "/qc-team", "/claim-audit", "/consistency-check", "/code-capsule", "/methods-audit", "/rigor-check",
                           "/research-memory", "/recall", "/retro"]),
 ]
 SKILLS_TITLE = "Wren — {n} skills"

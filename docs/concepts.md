@@ -84,7 +84,13 @@ flowchart LR
     style P7 fill:#f9a825,stroke:#e65100,stroke-width:3px,color:#000
 ```
 
-Skills covering these phases: `/qc-team` (phases 6 and 11), `/claim-audit` (11), `/consistency-check` (11, two or more papers), `/gold-standard` (7), `/draft` (8), `/figure` (9), `/peer-review` (10), then `/cover-letter` and `/revision-response` for submission and the reviewer response. `/methods-audit` audits a paper's analysis scripts before you freeze, and `/literature-scan` supports discovery.
+Skills covering these phases: `/qc-team` (phases 6 and 11), `/claim-audit` (11), `/consistency-check` (11, two or more papers), `/gold-standard` (7), `/code-capsule` (14), `/draft` (8), `/figure` (9), `/peer-review` (10), then `/cover-letter` and `/revision-response` for submission and the reviewer response. `/methods-audit` audits a paper's analysis scripts before you freeze, and `/literature-scan` supports discovery.
+
+### The freeze manifest
+
+`/gold-standard` writes `MANIFEST.json` and `MANIFEST.md` into `gold_standard/` before the tag: every frozen file with its SHA-256, the scripts that make them in run order, the local modules those scripts import, the inputs they read, and the environment. `/code-capsule` reads it. A freeze that already exists without a manifest is never edited; `/code-capsule` builds the manifest outside it, under `outputs/code_capsule/`, from the files at the tag.
+
+Limits: dependency analysis covers Python scripts only (imports found with `ast`); dynamic imports and data files a script reads are not detected; nothing rewrites a script, so absolute paths and network use are reported, not fixed. The capsule uses the folder names of a Code Ocean capsule but has no Dockerfile or `metadata.yml`, uploads nothing, and was not tested on Code Ocean. Git LFS and Windows are untested.
 
 Each paper lives at `papers/{id}/` with `STATUS.md`, `PLAN.md`, `METHODS_LOG.md`, `NOTES.md`, `config.json`, and `drafts/ figures/ outputs/ reviews/ gold_standard/` subfolders. Duplicate `papers/example-paper/` to start a new one. See [Papers & the build engine](guides/papers.md) for the Markdown⇄Word tooling that sits inside this pipeline.
 

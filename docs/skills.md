@@ -1,6 +1,6 @@
 # Skills
 
-Type these as slash commands in Claude Code once your project is open. All 23 ship in the box, grouped by what they do.
+Type these as slash commands in Claude Code once your project is open. All 24 ship in the box, grouped by what they do.
 
 ## Orient & manage
 
@@ -35,12 +35,13 @@ Type these as slash commands in Claude Code once your project is open. All 23 sh
 
 | Skill | What it does |
 |---|---|
-| `/gold-standard` `[paper-id]` | Freeze an analysis as canonical — verify outputs, git-tag, and archive as the paper's gold standard (Phase 7 gate). See [Concepts](concepts.md#the-14-phase-paper-pipeline). |
+| `/gold-standard` `[paper-id]` | Freeze an analysis as canonical — verify outputs, write a manifest of the scripts, inputs and environment, git-tag, and archive as the paper's gold standard (Phase 7 gate). See [Concepts](concepts.md#the-14-phase-paper-pipeline). |
 | `/rigor-check` | Mid-task self-audit against the research rigor rules — catches context drift, shortcuts, and unjustified assumptions during long sessions. |
 | `/methods-audit` `[paper-id] [--fix]` | Audit a paper's analysis scripts for exploration artifacts, stale values, and reproducibility gaps before you freeze. |
 | `/qc-team` `[paper-id] [--skeptic-only]` | Three-agent adversarial QC (Skeptic → Responder → Team Leader) — verifies stats against source data, produces a Must-Fix / Should-Fix verdict. |
 | `/claim-audit` `<paper-id> [--gate] [--no-reexec]` | Pre-submission audit of a finished manuscript (Phase 11, beside `/qc-team`): enumerates every claim, verifies each against source data, code and figures, has two refuters attack every finding, and ends in a binary submission gate. See [Claim audit](guides/claim-audit.md). |
 | `/consistency-check` `[paper-id] [--terms] [--stats] [--all]` | Cross-paper audit (Phase 11) for two or more papers: analyst agents compare terminology, statistics and framing across the drafts and against canonical sources from `consistency.canonical_sources` in `research-config.yml`, a script validates their findings, and you walk them one at a time. Edits nothing. See [Configuration](configuration.md#consistency). |
+| `/code-capsule` `<paper-id> [--audit] [--test]` | Package a paper's frozen analysis (Phase 14) into a reproducibility capsule built from the freeze tag: scripts, local modules, included inputs, a requirements list, the frozen files as expected outputs, and `code/run` plus `code/verify.py` to compare what a re-run writes with them. It audits first, copies byte for byte and rewrites nothing, and lists gaps and portability findings. The folders are named as in a Code Ocean capsule, but it is not Code Ocean compatible and was not tested there. Dependency analysis covers Python only. See [Concepts](concepts.md#the-freeze-manifest). |
 | `/research-memory` `[status\|recall <topic>\|log <artifact> "<note>"\|inspect <artifact>]` | Query and update the corpus memory — recall findings, log notes, check status across your literature and projects. See [Corpus memory](guides/corpus-memory.md). |
 | `/recall` `<topic>` | Search the opt-in session logs and answer with dates and session headings. Needs `tiers.session_capture: true`. See [Session memory](guides/session-memory.md). |
 | `/retro` `[quick\|full]` | Quick session retrospective — capture process improvements, research insights, and system feedback into cross-session memory. |
