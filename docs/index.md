@@ -30,7 +30,7 @@ flowchart LR
 | **Pluggable data** | Start with files (zero setup). Grow into local SQLite/DuckDB, a free self-hosted Directus (Docker, with its own MCP + admin UI), or any managed host. See [Databases](guides/databases.md). |
 | **Pluggable references** | Universal BibTeX/CSL-JSON adapter works with *any* manager. Opt into live Zotero via MCP. Mendeley supported via `.bib` export. See [References & integrations](guides/references.md). |
 | **Ambient signals** | Long jobs post macOS notifications and log to `RUNNING.md`; degrade gracefully off macOS. |
-| **Review & QC agents** | `/peer-review` (three referee agents plus an editor), `/qc-team` (Skeptic, Responder, Team Leader) and the `/figure` critique loop. The reviewer agents run with the edit tools disabled. See [Skills](skills.md). |
+| **Review & QC agents** | `/peer-review` (three referee agents plus an editor), `/qc-team` (Skeptic, Responder, Team Leader), the `/figure` critique loop, and the `reference-manager` and `journal-submission-prep` agents behind `/ref-check` and `/submission-prep`. The reviewer agents run with the edit tools disabled. For the `reference-manager` and `journal-submission-prep` agents, `Edit` and `NotebookEdit` are disallowed; `Write` (for the report) and `Bash` remain, so leaving the draft and the library untouched otherwise rests on the agents' instructions. See [Skills](skills.md). |
 | **Session memory** | Opt-in: a Stop hook captures each exchange as short bullets, and `/recall` searches them. See [Session memory](guides/session-memory.md). |
 | **Library automation** | Opt-in, Zotero provider: `/pdf-fill`, and `/librarian-team` with an approval queue you review. See [Library automation](guides/library-automation.md). |
 
@@ -48,7 +48,7 @@ Then open the folder in Claude Code and run `/setup wren` — a guided tour that
 
 ## Skills
 
-All 24 shipped skills are documented on the [Skills](skills.md) page, grouped by what they do: orient & manage, write & submit, discover, and rigor & memory.
+All 25 shipped skills are documented on the [Skills](skills.md) page, grouped by what they do: orient & manage, write & submit, discover, and rigor & memory.
 
 ## Guides
 

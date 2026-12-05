@@ -44,11 +44,11 @@ full pipeline diagram in [Concepts → the 14-phase pipeline](concepts.md#the-14
 
 ## 3. The skills
 
-Type these as slash commands once your project is open. All 24 ship in the box —
+Type these as slash commands once your project is open. All 25 ship in the box —
 [full reference](skills.md).
 
 - **Orient & manage** — `/research`, `/paper`, `/setup`
-- **Write & submit** — `/draft`, `/cover-letter`, `/revision-response`, `/ref-check`, `/peer-review`, `/figure`
+- **Write & submit** — `/draft`, `/cover-letter`, `/revision-response`, `/ref-check`, `/submission-prep`, `/peer-review`, `/figure`
 - **Discover** — `/literature-scan`, `/lit-digest`, `/zotero-audit`, `/pdf-fill`, `/librarian-team`
 - **Rigor & memory** — `/gold-standard`, `/qc-team`, `/claim-audit`, `/consistency-check`, `/code-capsule`, `/rigor-check`, `/methods-audit`, `/research-memory`, `/recall`, `/retro`
 
@@ -67,6 +67,7 @@ The rigor gates that keep the research honest:
 - **`/consistency-check`** — for a portfolio of two or more papers: analyst agents compare
   terminology, statistics and framing across the drafts and against the canonical sources you
   name in `research-config.yml`, and a script validates what they report.
+- **`/submission-prep`** — checks a draft and its figures against the target journal's guidelines. Scripts measure word counts and figure size; an agent with `Edit` and `NotebookEdit` disallowed writes a compliance table and proposes edits you approve one at a time.
 - **`/peer-review`** — evaluates a draft against its target journal's guidelines in four
   stages: guidelines ingestion, comparative analysis, three independent referee agents
   (methods, significance, presentation), and a handling editor who scores it and issues a

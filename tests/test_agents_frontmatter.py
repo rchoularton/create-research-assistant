@@ -59,3 +59,16 @@ def test_librarian_read_only(name):
     if name == "librarian-scout":
         assert mcp <= SCOUT_MCP
     assert len(fm["description"]) <= 160
+
+
+CHECKERS = ["reference-manager", "journal-submission-prep"]
+
+
+@pytest.mark.parametrize("name", CHECKERS)
+def test_checker_agents_are_read_only_sonnet_with_short_descriptions(name):
+    fm = frontmatter(AGENTS / f"{name}.md")
+    disallowed = [t.strip() for t in fm["disallowedTools"].split(",")]
+    assert "Edit" in disallowed and "NotebookEdit" in disallowed
+    assert fm["model"] == "sonnet"
+    assert len(fm["description"]) <= 160
+    assert fm.get("color")

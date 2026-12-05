@@ -77,14 +77,14 @@ flowchart LR
     P7 --> P8["8 Drafting<br/>/draft"]
     P8 --> P9["9 Figures<br/>/figure"]
     P9 --> P10[10 Internal review] --> P11[11 QC of draft]
-    P11 --> P12["12 Submission prep<br/>/cover-letter"]
+    P11 --> P12["12 Submission prep<br/>/submission-prep<br/>/cover-letter"]
     P12 --> P13["13 Peer review response<br/>/revision-response"]
     P13 --> P14[14 Publication]
 
     style P7 fill:#f9a825,stroke:#e65100,stroke-width:3px,color:#000
 ```
 
-Skills covering these phases: `/qc-team` (phases 6 and 11), `/claim-audit` (11), `/consistency-check` (11, two or more papers), `/gold-standard` (7), `/code-capsule` (14), `/draft` (8), `/figure` (9), `/peer-review` (10), then `/cover-letter` and `/revision-response` for submission and the reviewer response. `/methods-audit` audits a paper's analysis scripts before you freeze, and `/literature-scan` supports discovery.
+Skills covering these phases: `/qc-team` (phases 6 and 11), `/claim-audit` (11), `/consistency-check` (11, two or more papers), `/gold-standard` (7), `/code-capsule` (14), `/draft` (8), `/figure` (9), `/peer-review` (10), `/ref-check` (10), `/submission-prep` (12), then `/cover-letter` and `/revision-response` for submission and the reviewer response. `/methods-audit` audits a paper's analysis scripts before you freeze, and `/literature-scan` supports discovery.
 
 ### The freeze manifest
 

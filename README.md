@@ -28,9 +28,9 @@ Every paper runs through a **14-phase pipeline** with one hard gate: **no prose 
 
 ## Your research toolkit
 
-Twenty-four skills — each a slash-command you type in Claude Code — grouped by the job they do. Full one-line descriptions are in [Skills](#skills) below.
+Twenty-five skills — each a slash-command you type in Claude Code — grouped by the job they do. Full one-line descriptions are in [Skills](#skills) below.
 
-![Wren's 24 skills in four groups: Orient, Discover, Write and submit, and Rigor and memory.](assets/diagrams/skills.svg)
+![Wren's 25 skills in four groups: Orient, Discover, Write and submit, and Rigor and memory.](assets/diagrams/skills.svg)
 
 ---
 
@@ -44,7 +44,7 @@ Twenty-four skills — each a slash-command you type in Claude Code — grouped 
 | **Pluggable data** | Start with files (zero setup). Grow into local SQLite/DuckDB, a free self-hosted Directus (Docker, with its own MCP + admin UI), or any managed host. |
 | **Pluggable references** | Universal BibTeX/CSL-JSON adapter works with *any* manager. Opt into live Zotero via MCP. Mendeley supported via `.bib` export. |
 | **Ambient signals** | Long jobs post macOS notifications and log to `RUNNING.md`; degrade gracefully off macOS. |
-| **Review & QC agents** | `/peer-review` (three referee agents plus an editor), `/qc-team` (Skeptic, Responder, Team Leader) and the `/figure` critique loop. The reviewer agents run with the edit tools disabled. |
+| **Review & QC agents** | `/peer-review` (three referee agents plus an editor), `/qc-team` (Skeptic, Responder, Team Leader), the `/figure` critique loop, and the `reference-manager` and `journal-submission-prep` agents behind `/ref-check` and `/submission-prep`. The reviewer agents run with the edit tools disabled. For the `reference-manager` and `journal-submission-prep` agents, `Edit` and `NotebookEdit` are disallowed; `Write` (for the report) and `Bash` remain, so leaving the draft and the library untouched otherwise rests on the agents' instructions. |
 | **Session memory** | Opt-in: a Stop hook captures each exchange as short bullets, and `/recall` searches them. |
 | **Library automation** | Opt-in, Zotero provider: `/pdf-fill`, and `/librarian-team` with an approval queue you review. |
 
@@ -73,16 +73,16 @@ Then open the folder in Claude Code and run `/setup wren` — a guided tour that
 
 ## Skills
 
-Type these in Claude Code once the project is open. All 24 ship in the box:
+Type these in Claude Code once the project is open. All 25 ship in the box:
 
 | | |
 |---|---|
 | **Orient & manage** | `/research` (workspace entry point) · `/paper` (portfolio: status, resume, start a paper) · `/setup wren` (guided onboarding) · `/setup` (reconfigure) |
-| **Write & submit** | `/draft` (analysis → prose) · `/cover-letter` · `/revision-response` · `/ref-check` (validate citations) · `/peer-review` · `/figure` (figure design → critique loop) |
+| **Write & submit** | `/draft` (analysis → prose) · `/cover-letter` · `/revision-response` · `/ref-check` (validate citations, answer reference comments, check numbering, score readiness) · `/submission-prep` (check a draft against the journal's guidelines) · `/peer-review` · `/figure` (figure design → critique loop) |
 | **Discover** | `/literature-scan` (recent work, scooping risk, citation gaps) · `/lit-digest` (weekly cross-paper sweep → digest) · `/zotero-audit` (library hygiene) · `/pdf-fill` (attach open-access PDFs) · `/librarian-team` (weekly library audit + discovery, approval queue) |
 | **Rigor & memory** | `/gold-standard` (Phase-7 freeze) · `/qc-team` (3-agent adversarial QC) · `/claim-audit` (pre-submission claim audit) · `/consistency-check` (cross-paper terminology, statistics and framing) · `/code-capsule` (reproducibility capsule from a freeze) · `/rigor-check` (mid-task self-audit) · `/methods-audit` (script QC) · `/research-memory` (query/log corpus memory) · `/recall` (search session logs) · `/retro` (capture a learning) |
 
-Some skills — like `/qc-team`, `/claim-audit`, `/consistency-check`, `/figure`, `/peer-review` and `/librarian-team` — spin up background sub-agents to run adversarial review, claim verification, cross-paper consistency, figure critique and library audit loops. What's next is on the [roadmap](https://rchoularton.github.io/wren/roadmap/).
+Some skills — like `/qc-team`, `/claim-audit`, `/consistency-check`, `/figure`, `/peer-review`, `/ref-check`, `/submission-prep` and `/librarian-team` — spin up background sub-agents to run adversarial review, claim verification, cross-paper consistency, figure critique and library audit loops. What's next is on the [roadmap](https://rchoularton.github.io/wren/roadmap/).
 
 ---
 
@@ -104,7 +104,7 @@ See [`research-config.example.yml`](research-config.example.yml) for every field
 - **Review suites and enforced rigor** (as of 0.9): `/peer-review` runs three referee agents plus a handling editor; a hook blocks an editor or QC-team verdict when an earlier-stage report is missing; the reviewer agents run with the edit tools disabled.
 - **Session memory** (as of 0.11, opt-in): a Stop hook captures each exchange as short summary bullets, and `/recall` searches them. See the [session memory guide](https://rchoularton.github.io/wren/guides/session-memory/).
 - **Library automation** (as of 0.12, opt-in, needs the Zotero provider): `/pdf-fill` attaches open-access PDFs, and `/librarian-team` proposes metadata fixes, new papers and duplicate merges into an approval queue you review; an optional weekly scheduled run only proposes. The tests use fakes and none of it has been run against a live library, so start with a dry run on one paper. See the [library automation guide](https://rchoularton.github.io/wren/guides/library-automation/).
-- **Planned** (see the [roadmap](https://rchoularton.github.io/wren/roadmap/)): journal-submission-prep and reference-manager agents, parallel sessions, a second-brain memory lens, and multi-author collaboration.
+- **Planned** (see the [roadmap](https://rchoularton.github.io/wren/roadmap/)): parallel sessions, a second-brain memory lens, and multi-author collaboration.
 
 Full guides on the [documentation site](https://rchoularton.github.io/wren/).
 

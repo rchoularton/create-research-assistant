@@ -311,3 +311,19 @@ def test_caption_inside_content_control_is_found():
     body = _p("Intro text here.") + _sdt(_p("Figure 2. Outcomes by arm; bars show counts."))
     caps = F.extract_captions(_doc(body))
     assert len(caps) == 1 and caps[0]["para_index"] == 1
+
+
+def test_moved_away_text_is_not_accepted_text_but_moved_to_text_is():
+    body = (
+        '<w:p><w:r><w:t>Keep. </w:t></w:r>'
+        '<w:moveFrom><w:r><w:t>MOVEDAWAY </w:t></w:r></w:moveFrom>'
+        '<w:moveTo><w:r><w:t>Arrived.</w:t></w:r></w:moveTo></w:p>'
+        '<w:tbl><w:tr><w:tc><w:p><w:moveFrom><w:r><w:t>CELLGONE</w:t></w:r></w:moveFrom>'
+        '<w:r><w:t>cell</w:t></w:r></w:p></w:tc></w:tr></w:tbl>'
+        '<w:p><w:r><w:t>Figure 1. Cap </w:t></w:r><w:moveFrom><w:r><w:t>CAPGONE</w:t></w:r></w:moveFrom></w:p>'
+    )
+    root = _doc(body)
+    text = F.extract_text_accepted(root)
+    assert text.splitlines()[0] == "Keep. Arrived." and "MOVEDAWAY" not in text
+    assert F.extract_tables(root)[0]["rows"][0][0]["text"] == "cell"
+    assert all("CAPGONE" not in c["text"] for c in F.extract_captions(root))

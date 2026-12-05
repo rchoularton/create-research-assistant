@@ -1,6 +1,6 @@
 # Skills
 
-Type these as slash commands in Claude Code once your project is open. All 24 ship in the box, grouped by what they do.
+Type these as slash commands in Claude Code once your project is open. All 25 ship in the box, grouped by what they do.
 
 ## Orient & manage
 
@@ -17,7 +17,8 @@ Type these as slash commands in Claude Code once your project is open. All 24 sh
 | `/draft` `[paper-id] [section]` | Turn frozen analysis outputs into paper sections — journal mode or working-paper mode. |
 | `/cover-letter` `[paper-id]` | Draft a journal-specific cover letter from a paper's frozen findings. |
 | `/revision-response` `[paper-id]` | Structure a point-by-point response to peer reviewer comments for a journal revision. |
-| `/ref-check` `[paper-id] [--format] [--gaps] [--zotero]` | Validate a draft's citations against your library, find uncited claims, check journal formatting. |
+| `/ref-check` `[paper-id] [--format] [--gaps] [--zotero] [--comments] [--numbering] [--score]` | Validate a draft's citations against your library, find uncited claims, answer comments that ask for a reference, check numeric citation numbering and journal formatting, and score readiness. Two scripts count and a `reference-manager` agent (`Edit` and `NotebookEdit` disallowed; `Write` and `Bash` remain) judges and writes the report; the score is the agent's assessment, not a measurement. Bracketed numeric citations only: superscript and author-year styles are not analysed. Not yet run with the real agent or on a real paper. |
+| `/submission-prep` `<paper-id> [--refresh-guidelines]` | Phase 12 check of a draft and its figures against the target journal's guidelines (reuses the `/peer-review` guidelines cache). Scripts measure word counts, figure pixels and dpi (only where the file records it) and count formulaic phrases; the `journal-submission-prep` agent (`Edit` and `NotebookEdit` disallowed; `Write` and `Bash` remain) writes a compliance table with `MET`, `NOT MET` and `NOT CHECKED`, and proposes edits you approve one at a time. Counts may differ from the journal's own; the phrase count is not an AI-detector score. Not yet run with the real agent or on a real paper. |
 | `/peer-review` `[paper-id] [--journal "Journal Name"] [--skip-examples] [--section "name"]` | Simulated journal review — three independent referee agents (methods, significance, presentation) + a handling editor evaluate a paper against its target journal and issue a decision with a prioritized action list. |
 | `/figure` `[paper-id] [--figure N] [--all] [--score-only]` | Designer → Critic loop that iterates a figure to publication quality (8-dimension scoring, journal compliance). |
 

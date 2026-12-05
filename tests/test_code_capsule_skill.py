@@ -127,8 +127,8 @@ def test_no_agents_rules_hooks_or_dependencies_added():
 
 def test_listings_agree_on_the_skill_count_and_name_the_skill():
     n = len([d for d in SKILLS.iterdir() if (d / "SKILL.md").is_file()])
-    assert n == 24
-    assert "Twenty-four skills" in text(REPO_ROOT / "README.md") and f"All {n} ship" in text(REPO_ROOT / "README.md")
+    assert n == 25
+    assert "Twenty-five skills" in text(REPO_ROOT / "README.md") and f"All {n} ship" in text(REPO_ROOT / "README.md")
     for rel in ("README.md", "docs/skills.md", "docs/welcome.md", "docs/concepts.md", "CLAUDE_REFERENCE.template.md",
                 "assets/diagrams/build_diagrams.py", "assets/diagrams/skills.svg", "CHANGELOG.md"):
         assert "code-capsule" in text(REPO_ROOT / rel), rel

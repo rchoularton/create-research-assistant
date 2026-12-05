@@ -37,9 +37,13 @@ review / synthesis → `opus`; standard drafting/analysis → `sonnet`; routine/
   read tools); each writes a report and a proposals file to `outputs/librarian/`, which
   `npm run zotero:build-queue` turns into an approval queue.
 
+- `reference-manager`, `journal-submission-prep` — the citation check run by `/ref-check` and the pre-submission check run by `/submission-prep`; both `sonnet`, each writes one report.
+
 Reviewer and critic agents (`qc-*`, `peer-review*`, `scientific-graphics-reviewer`) set
 `disallowedTools: Edit, NotebookEdit`: they are read-only on what they review, so a referee can never
 modify the draft it is judging (Write stays allowed for their own reports).
+
+`reference-manager` and `journal-submission-prep` also set `disallowedTools: Edit, NotebookEdit`, but `Write` (for the report) and `Bash` remain, so leaving the draft and the reference library untouched otherwise rests on their instructions, not on the tool list.
 
 Agents are invoked **by skills**, not typed as slash commands. Add your own by dropping a new
 `name.md` here and referencing it from a skill.
