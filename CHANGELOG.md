@@ -3,7 +3,12 @@
 All notable changes to Wren (`create-wren`) are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/); versions are integer-ish semver.
 
-## [Unreleased]
+## [0.13.0] - 2026-12-05
+
+Submission-grade audit: `/claim-audit`, `/consistency-check`, `/code-capsule` and
+`/submission-prep`, a reworked `/ref-check`, and a freeze manifest written by `/gold-standard`.
+The tests use synthetic inputs and fakes. None of the new skills or agents has been run with real
+sub-agents or on a real paper yet, so make the first run an attended one on a single paper.
 
 ### Added
 - `journal-submission-prep` and `reference-manager` agents, the new `/submission-prep` skill (Phase 12) and a reworked `/ref-check` (#28). Both agents run on `sonnet` with `Edit` and `NotebookEdit` disallowed; `Write` (for the report) and `Bash` remain, so leaving the draft and the library untouched otherwise rests on the agents' instructions. Each is told to write one report. `/ref-check` stays one command and keeps `--format`, `--gaps` and `--zotero`; it gains `--comments`, `--numbering` and `--score`, and the full check now runs all of them. It runs `scripts/references/ref_scan.py` (`comments`: every Word comment with its anchor text and paragraph, or inline markers in Markdown; `numbering`: cited numbers against the numbered list, with gaps, duplicates and first-mention order) and then dispatches the `reference-manager` agent, which writes a report with a readiness score from five fixed-weight criteria (the score is the agent's assessment and is withheld when a criterion is not assessed). `/submission-prep` reuses the `/peer-review` guidelines cache, runs `scripts/submission/submission_scan.py` (`counts`, `figures` with pixel size and dpi only where the file records them, `phrases`) and dispatches the `journal-submission-prep` agent, which writes a compliance table (`MET`, `NOT MET`, `NOT CHECKED`) and proposed edits you approve one at a time. The standing-context budget rises from 34,300 to 34,600 bytes for the two agent descriptions. Limits: numbering covers bracketed numeric citations only; word counts follow one stated rule and may differ from a journal's; the phrase count is not an AI-detector score. Not yet run with real sub-agents or on a real paper.

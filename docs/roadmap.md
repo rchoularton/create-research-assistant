@@ -6,6 +6,7 @@ while Wren is pre-1.0, every release that adds a tool is a MINOR bump.
 
 ## Shipped
 
+- **0.13.0** — submission-grade audit: `/claim-audit` (every claim enumerated and verified, a refuter panel, a submission gate), `/consistency-check` across papers, `/code-capsule` with a freeze manifest written by `/gold-standard`, `/submission-prep`, and `/ref-check` run by a reference-manager agent.
 - **0.12.0** — library automation: a dependency-free Zotero client, `/pdf-fill`, and `/librarian-team` (cataloguer and scout agents, duplicate scan, approval queue, weekly scheduled run confined by a fail-closed hook).
 - **0.11.0** — `/research` front door with a deterministic status report (`npm run status`), `next:` line and generated papers table; opt-in session capture + `/recall` with a sandboxed summariser.
 - **0.10.0** — context diet with a size guard; always-run-the-check, Wren voice, and gold-standard versioning rules; document-to-Markdown cache (`npm run doc:md`); tighter npm tarball.
@@ -26,7 +27,6 @@ for it, then the bigger skills.
 
 | Release | Theme | What ships |
 |---|---|---|
-| **0.13** | Submission-grade audit | `/claim-audit` — enumerated, adversarial manuscript audit; `/code-capsule` — a reproducibility package from the gold standard; journal-submission-prep and reference-manager agents; `/consistency-check` as a multi-paper option |
 | **1.0** | Stable release | a light test suite, polish, docs, announcement |
 | **1.1** | Parallel sessions (opt-in) | one branch per unit of work and one worktree per session: a branch-discipline rule, `/branch`, `/sessions`, `/wrap-up`, guard hooks, tests; robot worktrees with a scheduled auto-merge for background jobs. Desktop-app aware, off by default |
 | **1.2** | Second brain | opt-in Obsidian/wikilink lens on your memory — a map-of-content + graph and an optional vault; your files and the terminal stay primary |
