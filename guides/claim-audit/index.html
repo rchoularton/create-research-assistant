@@ -1,0 +1,1820 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="An agentic research assistant for Claude Code — persistent memory, a paper workflow with a gold-standard freeze gate, and pluggable data + reference backends.">
+      
+      
+      
+        <link rel="canonical" href="https://rchoularton.github.io/wren/guides/claim-audit/">
+      
+      
+        <link rel="prev" href="../scheduled-jobs/">
+      
+      
+        <link rel="next" href="../../configuration/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../assets/wren-32.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+    
+    
+      
+        <title>Claim audit - Wren</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#claim-audit" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+<header class="md-header" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../.." title="Wren" class="md-header__button md-logo" aria-label="Wren" data-md-component="logo">
+      
+  <img src="../../assets/wren.png" alt="logo">
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            Wren
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Claim audit
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/rchoularton/wren" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"/></svg>
+  </div>
+  <div class="md-source__repository">
+    rchoularton/wren
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+            
+<nav class="md-tabs" aria-label="Tabs" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../.." class="md-tabs__link">
+        
+  
+  
+    
+  
+  Home
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../../welcome/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Welcome
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../../getting-started/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Getting Started
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../../concepts/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Concepts
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../../rules-history/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Rules history
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../../skills/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Skills
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    
+    
+      <li class="md-tabs__item md-tabs__item--active">
+        <a href="../papers/" class="md-tabs__link">
+          
+  
+  
+  Guides
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../../configuration/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Configuration
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../../contributing/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Contributing
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../../maintaining/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Maintaining
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../../roadmap/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Roadmap
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../../changelog/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Changelog
+
+      </a>
+    </li>
+  
+
+      
+    </ul>
+  </div>
+</nav>
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../.." title="Wren" class="md-nav__button md-logo" aria-label="Wren" data-md-component="logo">
+      
+  <img src="../../assets/wren.png" alt="logo">
+
+    </a>
+    Wren
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/rchoularton/wren" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"/></svg>
+  </div>
+  <div class="md-source__repository">
+    rchoularton/wren
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../welcome/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Welcome
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Getting Started
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../concepts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Concepts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../rules-history/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Rules history
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../skills/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Skills
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_7" id="__nav_7_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Guides
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_7">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Guides
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../papers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Papers & the build engine
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../corpus-memory/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Corpus memory
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../session-memory/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Session memory
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../databases/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Databases
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../references/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    References & integrations
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../documents/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reading documents cheaply
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../library-automation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Library automation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../scheduled-jobs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Scheduled jobs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Claim audit
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Claim audit
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#what-it-is-for" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What it is for
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#when-to-run-it" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        When to run it
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-you-need" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What you need
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-steps" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The steps
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#claim-states" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Claim states
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#finding-states" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Finding states
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-gate" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The gate
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#rules-of-the-method" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Rules of the method
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#cost" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Cost
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#limitations" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Limitations
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../configuration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Configuration
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../contributing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contributing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../maintaining/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Maintaining
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../roadmap/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Roadmap
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../changelog/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Changelog
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#what-it-is-for" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What it is for
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#when-to-run-it" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        When to run it
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-you-need" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What you need
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-steps" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The steps
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#claim-states" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Claim states
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#finding-states" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Finding states
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-gate" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The gate
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#rules-of-the-method" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Rules of the method
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#cost" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Cost
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#limitations" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Limitations
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+    <a href="https://github.com/rchoularton/wren/edit/main/docs/guides/claim-audit.md" title="Edit this page" class="md-content__button md-icon" rel="edit">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M10 20H6V4h7v5h5v3.1l2-2V8l-6-6H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h4zm10.2-7c.1 0 .3.1.4.2l1.3 1.3c.2.2.2.6 0 .8l-1 1-2.1-2.1 1-1c.1-.1.2-.2.4-.2m0 3.9L14.1 23H12v-2.1l6.1-6.1z"/></svg>
+    </a>
+  
+  
+
+
+<h1 id="claim-audit">Claim audit<a class="headerlink" href="#claim-audit" title="Permanent link">&para;</a></h1>
+<p><code>/claim-audit</code> checks a finished manuscript against its source data, code and figures. It
+lists every claim, verifies each one against source rather than prose, has independent agents
+try to destroy every finding before you see it, and records the whole run in an append-only
+ledger. A binary gate then says whether the file you are about to submit is the file that was
+audited and whether anything is still open.</p>
+<div class="admonition warning">
+<p class="admonition-title">Not yet run on a real manuscript</p>
+<p>The tools and the skill are tested with synthetic manuscripts and synthetic sub-agent results. None of it has been run on a real paper, and the sub-agent prompts have not been tuned on real claims. Windows is untested. Treat the first run as a trial: read the dispatch plan, watch the first batch, and read the residual-risk note critically. Two known limits: text inside tracked moves can be extracted twice, and the console output of the tools can fail under a locale that is not UTF-8 (set <code>LC_ALL=en_US.UTF-8</code>, or similar).</p>
+</div>
+<h2 id="what-it-is-for">What it is for<a class="headerlink" href="#what-it-is-for" title="Permanent link">&para;</a></h2>
+<p>Two documents that agree with each other say nothing about whether the analysis behind them
+does. The audit checks each claim against the data or code that produced it, and records which
+kind of check it was:</p>
+<ul>
+<li><strong>Numbers are not the only claims.</strong> A sentence that says a test or tool was used has no
+  number to compare, so a check that only compares numbers never sees it. The audit also
+  resolves method claims against the code.</li>
+<li><strong>Coverage is counted.</strong> Every claim is extracted before any is verified, and the audit
+  reports claims checked over claims extracted.</li>
+<li><strong>Findings are attacked first.</strong> A finding reaches you only after two refuters, each told to
+  default to "refuted", have failed to knock it down.</li>
+<li><strong>It says what it could not reach</strong>, and reports its own false-finding rate.</li>
+</ul>
+<h2 id="when-to-run-it">When to run it<a class="headerlink" href="#when-to-run-it" title="Permanent link">&para;</a></h2>
+<p>At Phase 11 of the <a href="../../concepts/#the-14-phase-paper-pipeline">14-phase pipeline</a>, on the
+manuscript you intend to submit, after the analysis is frozen with <code>/gold-standard</code>. It sits
+beside <code>/qc-team</code>: <code>/qc-team</code> is an open-ended adversarial read of the draft, and <code>/claim-audit</code>
+is an enumerated check against the source. Run it again whenever the manuscript changes after an
+audit, because the gate compares file hashes.</p>
+<h2 id="what-you-need">What you need<a class="headerlink" href="#what-you-need" title="Permanent link">&para;</a></h2>
+<ul>
+<li>A <code>.docx</code> manuscript. The skill asks which exact file; it reads it and never modifies it.</li>
+<li>The output tables the manuscript reports from, normally in <code>papers/{id}/gold_standard/</code>.
+  The skill copies the CSV files you confirm into the run folder.</li>
+<li>The folders that hold the paper's analysis code.</li>
+<li>For references, the provider in <code>research-config.yml</code>: <code>zotero</code> (read tools, live library),
+  <code>bibtex</code> (the <code>.bib</code> file), or neither, in which case reference claims are <code>UNREACHABLE</code>.</li>
+</ul>
+<h2 id="the-steps">The steps<a class="headerlink" href="#the-steps" title="Permanent link">&para;</a></h2>
+<p>State lives under <code>papers/{id}/audit/</code>. The steps are the audit's own, not the pipeline's
+phases.</p>
+<table>
+<thead>
+<tr>
+<th>Step</th>
+<th>What happens</th>
+<th>Sub-agents</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Confirm the manuscript file with you</td>
+<td>none</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Start a run, list the open findings from earlier runs, freeze the file (SHA256, accepted text, tables, captions, references, images)</td>
+<td>none</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Look at every figure and write notes</td>
+<td>none (the orchestrating session itself)</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Extract every claim and load it into the ledger</td>
+<td>none</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Re-run the pipeline in an isolated copy and compare with the frozen outputs, after asking you (skipped with <code>--no-reexec</code> or if you decline)</td>
+<td>none</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Stage source tables, resolve rote claims by script, scan document-generation scripts, shard the rest</td>
+<td>none</td>
+</tr>
+<tr>
+<td>7</td>
+<td>Show the dispatch plan and ask whether to proceed</td>
+<td>none</td>
+</tr>
+<tr>
+<td>8</td>
+<td>Verify the residual claims; resolve method claims against code; run the enumeration check</td>
+<td>yes</td>
+</tr>
+<tr>
+<td>9</td>
+<td>Refute every candidate finding with two lenses; adjudicate disagreements</td>
+<td>yes</td>
+</tr>
+<tr>
+<td>10</td>
+<td>Write findings, then verifications, to the ledger</td>
+<td>none</td>
+</tr>
+<tr>
+<td>11</td>
+<td>List claims an abandoned run left behind and, if you agree, mark them superseded</td>
+<td>none</td>
+</tr>
+<tr>
+<td>12</td>
+<td>Show the facts for each finding carried in from earlier runs and the one word the rules give it</td>
+<td>none</td>
+</tr>
+<tr>
+<td>13</td>
+<td>Write the residual-risk note</td>
+<td>none</td>
+</tr>
+<tr>
+<td>14</td>
+<td>Report, then walk the open findings one at a time</td>
+<td>none</td>
+</tr>
+<tr>
+<td>15</td>
+<td>The submission gate (<code>--gate</code> runs only this)</td>
+<td>none</td>
+</tr>
+</tbody>
+</table>
+<p>The script <code>scripts/audit/collect_results.py</code> does the arithmetic between the sub-agent steps:
+it checks that every shard returned exactly one valid result per claim (and that every sentence
+in the method pass got a row), lists the candidate findings, tallies the refuter panel and
+writes the final verdicts. No model decides coverage. Each of its stages deletes the outputs of
+the stages after it, so a result from an earlier pass is never reused.</p>
+<p><strong>Candidates and leads.</strong> A candidate finding comes from a disputed claim, a stale or missing
+method, or a <em>lead</em>. A lead is a document-generation scanner hit or a substantive difference
+found when the pipeline was re-run, that matches a claim in the manuscript. Leads go through
+the same two refuters, panel and adjudication as every other candidate, so no finding reaches
+you unrefuted. A hit or difference that matches no manuscript claim is not a manuscript
+finding: it is listed in the residual-risk note instead.</p>
+<p><strong>One lens is not enough.</strong> If a refuter returns nothing usable it is run once more. If a lens is
+still missing, an adjudicator can refute the finding or leave it open, but it cannot uphold it.</p>
+<p><strong>Carried findings.</strong> Findings still open from an earlier run are listed after the ledger is
+updated, each with the facts this run established (claim states and method rows at its anchor,
+any candidate raised there, this run's verdict for the same finding, any different finding raised
+at the anchor) and one of three words by fixed rules. <code>ELIGIBLE_TO_CLOSE</code> requires that the fix
+was marked applied before this run started (the manuscript frozen in this run must already contain
+it), that the finding's sources are known, that every claim and method sentence at the anchor was
+re-checked and passed, that nothing was raised there, and, for a finding that came from a scanner
+or re-execution lead, that this run repeated that step (the orchestrator records which in
+<code>steps_run.json</code>; a missing or malformed file counts as not repeated). It is the only way a
+carried finding reaches <code>CLOSED_VERIFIED</code>, and only on your decision. A fix marked applied during
+the run is <code>KEEP_OPEN</code>: audit the revised manuscript in a new run. An applied finding that stays
+<code>KEEP_OPEN</code> can be accepted as a risk, with a decision saying the fix was applied and could not be
+re-verified. <code>ANCHOR_ABSENT</code> means the text is gone, which does not show the defect is gone: the
+finding goes to <code>ORPHANED</code> and, if you agree, to <code>CANCELLED</code> with a note; if you do not decide it
+stays orphaned and blocks the gate. Everything else is <code>KEEP_OPEN</code> with the reason. If this run's
+panel upheld a carried finding, the ledger has already moved it to <code>REPORTED</code>. The stage refuses
+to run if this run's candidates, findings or method files are missing, even when nothing is
+carried.</p>
+<p><strong>Findings that come back.</strong> <code>apply-findings</code> moves a finding by its state. A finding already
+<code>REPORTED</code>, <code>DECIDED</code> or <code>ACCEPTED_RISK</code> is left alone. An open one that the panel upholds again
+(including an applied fix that did not hold) moves to <code>REPORTED</code>. A refuted, closed or cancelled
+one that the panel upholds or leaves unresolved is raised again, keeps its earlier history and
+decision, and is marked detected again; the ledger view shows the earlier pass's moves with their notes and decisions.
+<code>ACCEPTED_RISK</code> with a dated decision is the way to stop a known finding returning.</p>
+<p><strong>Abandoned runs.</strong> A run is never resumed. The ledger counts claims from every run and the gate
+reads the latest run, so a declined or interrupted run leaves claims that stay unverified, and
+starting a new run stops an earlier passing audit from counting. After the ledger update the skill
+lists the claims left over from earlier runs that are not in the manuscript audited now, asks you
+once, and marks them superseded so the gate can pass. A later run completing does not clear them
+by itself.</p>
+<h2 id="claim-states">Claim states<a class="headerlink" href="#claim-states" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>State</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>EXTRACTED</code></td>
+<td>In the manifest, not yet verified.</td>
+</tr>
+<tr>
+<td><code>VERIFIED_RECOMPUTED</code></td>
+<td>Recomputed from source data or code, or a structural cross-reference confirmed to exist.</td>
+</tr>
+<tr>
+<td><code>VERIFIED_CORROBORATED</code></td>
+<td>Matched a stored value. This is weaker than recomputation and is counted separately.</td>
+</tr>
+<tr>
+<td><code>DISPUTED</code></td>
+<td>The source disagrees. A disputed result without a stated finding is rejected, so a disputed claim always reaches the refuters.</td>
+</tr>
+<tr>
+<td><code>UNREACHABLE</code></td>
+<td>Could not be checked, with the reason recorded. Covered, but listed in the residual-risk note.</td>
+</tr>
+</tbody>
+</table>
+<p>A claim with a pre-registered expected source can be <code>VERIFIED_RECOMPUTED</code> only if the evidence
+came from that source.</p>
+<h2 id="finding-states">Finding states<a class="headerlink" href="#finding-states" title="Permanent link">&para;</a></h2>
+<p><code>RAISED</code> (internal) → <code>UPHELD</code> (survived refutation) → <code>REPORTED</code> (shown to you) → <code>DECIDED</code> →
+<code>APPLIED</code> → <code>CLOSED_VERIFIED</code>. The skill sends every finding through the refuter panel before it
+is written to the ledger, so it enters as <code>REPORTED</code>, <code>REFUTED</code> or <code>DEFERRED</code>. <code>UPHELD</code> always means both lenses returned and the panel (or the adjudicator, with both lenses present) upheld it. A <code>DEFERRED</code> finding is an open question; if you decide to act on it it moves to <code>REPORTED</code> with a note that it was not upheld by the panel, otherwise to <code>CANCELLED</code>. A finding that fails refutation becomes <code>REFUTED</code>, which is
+terminal and recorded: raising the same anchor again later produces a warning. A finding the
+panel could not settle becomes <code>DEFERRED</code>, an open question. You can also end a finding as
+<code>ACCEPTED_RISK</code> with a dated decision, or <code>CANCELLED</code>. The ledger allows <code>CLOSED_VERIFIED</code> from <code>APPLIED</code> and from <code>ORPHANED</code>. The skill closes only an <code>APPLIED</code> finding that the carried-findings stage found eligible; closing an orphaned finding as verified is something the skill never does and the ledger does not prevent. The skill sends every finding through the refuter panel before <code>REPORTED</code>.</p>
+<h2 id="the-gate">The gate<a class="headerlink" href="#the-gate" title="Permanent link">&para;</a></h2>
+<div class="highlight"><pre><span></span><code>python3<span class="w"> </span>scripts/audit/ledger.py<span class="w"> </span>gate<span class="w"> </span>&lt;paper-id&gt;<span class="w"> </span>--submit-docx<span class="w"> </span><span class="s2">"&lt;the exact file being submitted&gt;"</span>
+</code></pre></div>
+<p>It passes only when all four hold:</p>
+<ol>
+<li>the SHA256 of the frozen manuscript equals the bytes of the file you submit;</li>
+<li>no finding is non-terminal (<code>ACCEPTED_RISK</code> with a dated decision counts as terminal);</li>
+<li>every claim in the manifest is covered, with <code>UNREACHABLE</code> claims listed;</li>
+<li><code>RESIDUAL_RISK.md</code> addresses the four required items: claims verified by corroboration rather
+   than recomputation, artifacts in scope that were never opened, anything unverifiable, and
+   the audit's own false-finding count.</li>
+</ol>
+<p>It is model-free: nothing judges any of it.</p>
+<h2 id="rules-of-the-method">Rules of the method<a class="headerlink" href="#rules-of-the-method" title="Permanent link">&para;</a></h2>
+<ul>
+<li>Audit the submitted file itself and hash it, not an extract.</li>
+<li>A stored value is not evidence when it can be recomputed. Say which you did.</li>
+<li>The absence of a search hit is not the absence of a claim. A negative needs at least five
+  search terms, including the canonical name and the manuscript's own wording, and every term
+  is recorded.</li>
+<li>Only the named primary source can establish a mismatch with an external attribution.</li>
+<li>No finding reaches the author before refutation.</li>
+<li>Report the audit's own error rate.</li>
+<li>A detected finding needs a closure path, or it will be found again later.</li>
+<li>For references, read the citation field code or item key, not the rendered entry. A list can
+  render correctly while pointing at a deleted or changed record.</li>
+<li>Reconcile every count against a second count before treating a gap as a finding.</li>
+<li>Values that reach the manuscript without passing through the pipeline are unverified by
+  construction, so document-generation scripts are scanned for hand-typed values.</li>
+</ul>
+<h2 id="cost">Cost<a class="headerlink" href="#cost" title="Permanent link">&para;</a></h2>
+<p>Most steps are scripts and cost no model tokens. Sub-agents are used in Steps 8 and 9 only, and
+the skill shows the plan and asks before dispatching anything.</p>
+<table>
+<thead>
+<tr>
+<th>Work</th>
+<th>Model</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Statistics (<code>stat</code> shards) and figure captions (<code>figure</code> shards)</td>
+<td><code>opus</code></td>
+</tr>
+<tr>
+<td>Method claims against code</td>
+<td><code>opus</code></td>
+</tr>
+<tr>
+<td>Both refuters and the adjudicator</td>
+<td><code>opus</code></td>
+</tr>
+<tr>
+<td>References and citations (<code>refcheck</code> shards)</td>
+<td><code>haiku</code></td>
+</tr>
+<tr>
+<td>Low-stakes numerals (<code>cheap</code> shards)</td>
+<td><code>haiku</code></td>
+</tr>
+</tbody>
+</table>
+<p>Models are pinned by tier name and passed on every dispatch, so a quality-control step never
+runs on a cheaper model by inheritance. The number of shards depends on how much of the
+manuscript the script pass resolves; the more of your source tables you stage, the fewer claims
+reach an agent.</p>
+<h2 id="limitations">Limitations<a class="headerlink" href="#limitations" title="Permanent link">&para;</a></h2>
+<ul>
+<li>Not yet run on a real manuscript (see the note at the top).</li>
+<li>Windows is untested.</li>
+<li>Tracked-move text can be extracted twice, which can duplicate a claim.</li>
+<li>Console output can fail under a non-UTF-8 locale.</li>
+<li>Only <code>.docx</code> manuscripts. Only CSV source tables are matched by script; other formats are
+  left to the sub-agents.</li>
+<li>Small integers are never auto-matched against source data, so the sub-agent residual is
+  larger than the claim count suggests.</li>
+<li>A claim stays <code>DISPUTED</code> after its finding is refuted. The refutation is recorded on the
+  finding; the residual-risk note gives the count.</li>
+<li>Interactive only. There is no headless mode and no per-section scoping.</li>
+<li>An abandoned run blocks the gate until its leftover claims are marked superseded (see above).</li>
+</ul>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+      
+      <nav class="md-footer__inner md-grid" aria-label="Footer" >
+        
+          
+          <a href="../scheduled-jobs/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Scheduled jobs">
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Previous
+              </span>
+              <div class="md-ellipsis">
+                Scheduled jobs
+              </div>
+            </div>
+          </a>
+        
+        
+          
+          <a href="../../configuration/" class="md-footer__link md-footer__link--next" aria-label="Next: Configuration">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Next
+              </span>
+              <div class="md-ellipsis">
+                Configuration
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 11v2h12l-5.5 5.5 1.42 1.42L19.84 12l-7.92-7.92L10.5 5.5 16 11z"/></svg>
+            </div>
+          </a>
+        
+      </nav>
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.instant", "navigation.tracking", "navigation.tabs", "navigation.top", "navigation.footer", "content.code.copy", "content.action.edit", "search.suggest", "search.highlight"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  </body>
+</html>

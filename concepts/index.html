@@ -1,0 +1,1631 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="An agentic research assistant for Claude Code — persistent memory, a paper workflow with a gold-standard freeze gate, and pluggable data + reference backends.">
+      
+      
+      
+        <link rel="canonical" href="https://rchoularton.github.io/wren/concepts/">
+      
+      
+        <link rel="prev" href="../getting-started/">
+      
+      
+        <link rel="next" href="../rules-history/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../assets/wren-32.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+    
+    
+      
+        <title>Concepts - Wren</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#concepts" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+<header class="md-header" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href=".." title="Wren" class="md-header__button md-logo" aria-label="Wren" data-md-component="logo">
+      
+  <img src="../assets/wren.png" alt="logo">
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            Wren
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Concepts
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/rchoularton/wren" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"/></svg>
+  </div>
+  <div class="md-source__repository">
+    rchoularton/wren
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+            
+<nav class="md-tabs" aria-label="Tabs" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href=".." class="md-tabs__link">
+        
+  
+  
+    
+  
+  Home
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../welcome/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Welcome
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../getting-started/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Getting Started
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    <li class="md-tabs__item md-tabs__item--active">
+      <a href="./" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Concepts
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../rules-history/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Rules history
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../skills/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Skills
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../guides/papers/" class="md-tabs__link">
+          
+  
+  
+  Guides
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../configuration/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Configuration
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../contributing/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Contributing
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../maintaining/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Maintaining
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../roadmap/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Roadmap
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../changelog/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Changelog
+
+      </a>
+    </li>
+  
+
+      
+    </ul>
+  </div>
+</nav>
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="Wren" class="md-nav__button md-logo" aria-label="Wren" data-md-component="logo">
+      
+  <img src="../assets/wren.png" alt="logo">
+
+    </a>
+    Wren
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/rchoularton/wren" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"/></svg>
+  </div>
+  <div class="md-source__repository">
+    rchoularton/wren
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../welcome/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Welcome
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../getting-started/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Getting Started
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Concepts
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Concepts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#the-four-layer-memory-model" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The four-layer memory model
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#rules-and-hooks" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Rules and hooks
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-14-phase-paper-pipeline" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The 14-phase paper pipeline
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="The 14-phase paper pipeline">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#the-freeze-manifest" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The freeze manifest
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#pluggable-backends" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Pluggable backends
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../rules-history/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Rules history
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../skills/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Skills
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7" >
+        
+          
+          <label class="md-nav__link" for="__nav_7" id="__nav_7_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Guides
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Guides
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guides/papers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Papers & the build engine
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guides/corpus-memory/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Corpus memory
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guides/session-memory/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Session memory
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guides/databases/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Databases
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guides/references/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    References & integrations
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guides/documents/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reading documents cheaply
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guides/library-automation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Library automation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guides/scheduled-jobs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Scheduled jobs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guides/claim-audit/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Claim audit
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../configuration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Configuration
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../contributing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contributing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../maintaining/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Maintaining
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../roadmap/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Roadmap
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../changelog/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Changelog
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#the-four-layer-memory-model" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The four-layer memory model
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#rules-and-hooks" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Rules and hooks
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-14-phase-paper-pipeline" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The 14-phase paper pipeline
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="The 14-phase paper pipeline">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#the-freeze-manifest" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The freeze manifest
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#pluggable-backends" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Pluggable backends
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+    <a href="https://github.com/rchoularton/wren/edit/main/docs/concepts.md" title="Edit this page" class="md-content__button md-icon" rel="edit">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M10 20H6V4h7v5h5v3.1l2-2V8l-6-6H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h4zm10.2-7c.1 0 .3.1.4.2l1.3 1.3c.2.2.2.6 0 .8l-1 1-2.1-2.1 1-1c.1-.1.2-.2.4-.2m0 3.9L14.1 23H12v-2.1l6.1-6.1z"/></svg>
+    </a>
+  
+  
+
+
+<h1 id="concepts">Concepts<a class="headerlink" href="#concepts" title="Permanent link">&para;</a></h1>
+<p>The kit rests on three ideas: a <strong>four-layer memory model</strong> so context lands in exactly one place, a <strong>14-phase paper pipeline</strong> gated by a gold-standard freeze, and a <strong>pluggable backend layer</strong> for data and references. This page explains all three.</p>
+<h2 id="the-four-layer-memory-model">The four-layer memory model<a class="headerlink" href="#the-four-layer-memory-model" title="Permanent link">&para;</a></h2>
+<p>Each layer has a single home and a clear trigger for what goes there. The boundary rule: <strong>paper / project state never goes in auto-memory</strong> — it belongs in <code>papers/{p}/STATUS.md</code> (and <code>research_memory/episodic/_internal/</code> if the corpus add-on is enabled).</p>
+<pre class="mermaid"><code>flowchart TD
+    L1["Layer 1 — Behaviour rules&lt;br/&gt;.claude/rules/*.md&lt;br/&gt;auto-loaded by Claude Code"]
+    L2["Layer 2 — Cross-session context&lt;br/&gt;~/.claude/projects/.../memory/&lt;br/&gt;user profile, durable feedback, learnings"]
+    L3["Layer 3 — Corpus memory (optional)&lt;br/&gt;research_memory/&lt;br/&gt;episodic + semantic over literature &amp; projects"]
+    L4["Layer 4 — Paper deep work&lt;br/&gt;papers/{p}/&lt;br/&gt;STATUS.md · NOTES.md · METHODS_LOG.md · PLAN.md"]
+
+    L1 --&gt; L2 --&gt; L3 --&gt; L4</code></pre>
+<table>
+<thead>
+<tr>
+<th>Layer</th>
+<th>Path</th>
+<th>Loaded by</th>
+<th>What belongs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1. Behaviour rules</td>
+<td><code>.claude/rules/*.md</code></td>
+<td>Claude Code, auto-loaded by <code>paths:</code> frontmatter (or always-on)</td>
+<td>Promoted from feedback memory when a correction recurs 2+ times. Rationale: <a href="../rules-history/">Rules history</a></td>
+</tr>
+<tr>
+<td>2. Cross-session context</td>
+<td><code>~/.claude/projects/{slug}/memory/</code></td>
+<td>Claude Code, auto-loads <code>MEMORY.md</code> (≤200 lines) at session start</td>
+<td>User profile &amp; preferences, durable cross-cutting feedback, dated learnings</td>
+</tr>
+<tr>
+<td>3. Corpus memory (optional add-on)</td>
+<td><code>research_memory/</code></td>
+<td><code>/research-memory</code> skill, grep</td>
+<td>Per-source findings (<code>episodic/_external/</code>), rolling per-artifact state (<code>episodic/_internal/</code>), synthesis (<code>semantic/</code>)</td>
+</tr>
+<tr>
+<td>4. Paper deep work</td>
+<td><code>papers/{p}/</code></td>
+<td>Read/written directly, injected each turn by a hook once <code>.current_paper</code> is set</td>
+<td>Phase/status dashboard, long-form analytical history, methods decisions</td>
+</tr>
+</tbody>
+</table>
+<p><strong>The capture → index → promote loop:</strong> <code>/retro</code> writes a dated <code>learning_*.md</code> into Layer 2; a fact gets a one-line entry in <code>MEMORY.md</code>; when a feedback memory recurs, it gets promoted into a Layer 1 rule and the original is archived.</p>
+<p><strong>Boundary decision tree</strong> — when you have something to record, ask in order:</p>
+<ol>
+<li>A behavioural rule that should auto-fire? → Layer 1</li>
+<li>About a specific paper / project? → Layer 4 (+ Layer 3 if the corpus add-on is enabled)</li>
+<li>A finding from a literature source? → Layer 3 (<code>episodic/_external/</code>)</li>
+<li>Cross-cutting context about the user, the project, or how to work? → Layer 2</li>
+<li>A phase transition or status change? → Layer 4 (<code>STATUS.md</code>)</li>
+</ol>
+<p>If it fits in two places, the deeper / more specific home wins (4 &gt; 3 &gt; 2 &gt; 1).</p>
+<h2 id="rules-and-hooks">Rules and hooks<a class="headerlink" href="#rules-and-hooks" title="Permanent link">&para;</a></h2>
+<p>Two mechanisms keep the assistant consistent. <strong>Rules</strong> are Markdown files in <code>.claude/rules/</code> that Claude Code loads as guidance; <strong>hooks</strong> are scripts registered in <code>.claude/settings.json</code> that the harness runs on events. Background for each rule is in <a href="../rules-history/">Rules history</a>.</p>
+<table>
+<thead>
+<tr>
+<th>Rule</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>always-run-the-check.md</code></td>
+<td>Verify before asserting; read and verify without asking, ask before writing shared state.</td>
+</tr>
+<tr>
+<td><code>gold-standard.md</code></td>
+<td>What gold standard means and the freeze and versioning discipline between freezes.</td>
+</tr>
+<tr>
+<td><code>no-unapproved-tasks.md</code></td>
+<td>No tasks, scope or follow-ups on a task list without explicit approval.</td>
+</tr>
+<tr>
+<td><code>one-at-a-time.md</code></td>
+<td>Present each item, question or decision one at a time and wait.</td>
+</tr>
+<tr>
+<td><code>outputs.md</code></td>
+<td>Output and file-management conventions. Path-scoped to <code>outputs/</code>, <code>papers/</code>, <code>scripts/</code>.</td>
+</tr>
+<tr>
+<td><code>reviewer-response-prose.md</code></td>
+<td>Reviewer-response format and prose standard. Path-scoped to <code>papers/*/reviews/</code>.</td>
+</tr>
+<tr>
+<td><code>rigor.md</code></td>
+<td>Read existing work first, no embellishment, only frozen pipelines are canonical, run skills to their full process.</td>
+</tr>
+<tr>
+<td><code>token-budget.md</code></td>
+<td>Route each task to the cheapest model tier that meets its bar; reserve the strong model for QC gates.</td>
+</tr>
+<tr>
+<td><code>tooling.md</code></td>
+<td>Terminal-first workflow; tool output may not be visible in the editor.</td>
+</tr>
+<tr>
+<td><code>wren-voice.md</code></td>
+<td>How Wren writes its own findings and summaries; never overrides the author's paper-writing rules.</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>Hook</th>
+<th>Event</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>session-start-learnings.py</code></td>
+<td>SessionStart</td>
+<td>Injects recent <code>/retro</code> learnings; after a compaction, re-pins the active paper, latest gold tag and recorded <code>AUTHOR DECISION</code> lines.</td>
+</tr>
+<tr>
+<td><code>session-start-welcome.py</code></td>
+<td>SessionStart</td>
+<td>Points a fresh project at <code>/setup wren</code> until onboarding completes.</td>
+</tr>
+<tr>
+<td><code>user-prompt-paper-context.py</code></td>
+<td>UserPromptSubmit</td>
+<td>Prepends a one-line tag for the active paper and phase.</td>
+</tr>
+<tr>
+<td><code>pre-tool-unattended-guard.sh</code></td>
+<td>PreToolUse</td>
+<td>Does nothing unless <code>WREN_UNATTENDED</code> is set; then it <strong>blocks</strong> (exit 2) any call off its allowlist. See <a href="../guides/library-automation/">Library automation</a>.</td>
+</tr>
+<tr>
+<td><code>pre-write-safety-guard.sh</code></td>
+<td>PreToolUse (writes)</td>
+<td><strong>Blocks</strong> writes under paths listed in <code>paths.protected_write_paths</code>.</td>
+</tr>
+<tr>
+<td><code>pre-task-model-advisory.py</code></td>
+<td>PreToolUse (sub-agents)</td>
+<td><strong>Advises only</strong>: reminds you to pin a model when <code>Explore</code> or <code>general-purpose</code> launches without one.</td>
+</tr>
+<tr>
+<td><code>post-write-outputs-manifest.py</code></td>
+<td>PostToolUse (writes)</td>
+<td><strong>Advises only</strong>: reminds you to add a new <code>outputs/</code> subdirectory to <code>MANIFEST.md</code>.</td>
+</tr>
+<tr>
+<td><code>post-agent-review-gate.py</code></td>
+<td>PostToolUse (sub-agents)</td>
+<td><strong>Blocks</strong> a <code>peer-review-editor</code> or <code>qc-team-leader</code> verdict when a required earlier-stage file in <code>papers/{id}/reviews/</code> is missing; a skipped comparative analysis only warns.</td>
+</tr>
+<tr>
+<td><code>stop-retro-nudge.sh</code></td>
+<td>Stop</td>
+<td><strong>Advises only</strong>: suggests <code>/retro</code> after a longer session.</td>
+</tr>
+<tr>
+<td><code>stop-session-capture.sh</code></td>
+<td>Stop</td>
+<td>Opt-in (<code>tiers.session_capture</code>): captures the last exchange for <code>/recall</code> without delaying session end. See <a href="../guides/session-memory/">Session memory</a>.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="the-14-phase-paper-pipeline">The 14-phase paper pipeline<a class="headerlink" href="#the-14-phase-paper-pipeline" title="Permanent link">&para;</a></h2>
+<p>Every paper moves through phases tracked in its <code>STATUS.md</code> frontmatter (<code>phase: N</code>). Phase 7 — the gold-standard freeze — is the critical gate: analysis must be verified, git-tagged, and archived as canonical <strong>before any prose is written</strong>. This stops drafting on numbers that later change.</p>
+<pre class="mermaid"><code>flowchart LR
+    P1[1 Scoping] --&gt; P2[2 Data inventory] --&gt; P3[3 Exploratory analysis] --&gt; P4[4 Methods design] --&gt; P5[5 Analysis build]
+    P5 --&gt; P6["6 QC review&lt;br/&gt;/qc-team"]
+    P6 --&gt; P7{{"7 GOLD STANDARD FREEZE&lt;br/&gt;/gold-standard&lt;br/&gt;NO DRAFTING BEFORE THIS"}}
+    P7 --&gt; P8["8 Drafting&lt;br/&gt;/draft"]
+    P8 --&gt; P9["9 Figures&lt;br/&gt;/figure"]
+    P9 --&gt; P10[10 Internal review] --&gt; P11[11 QC of draft]
+    P11 --&gt; P12["12 Submission prep&lt;br/&gt;/submission-prep&lt;br/&gt;/cover-letter"]
+    P12 --&gt; P13["13 Peer review response&lt;br/&gt;/revision-response"]
+    P13 --&gt; P14[14 Publication]
+
+    style P7 fill:#f9a825,stroke:#e65100,stroke-width:3px,color:#000</code></pre>
+<p>Skills covering these phases: <code>/qc-team</code> (phases 6 and 11), <code>/claim-audit</code> (11), <code>/consistency-check</code> (11, two or more papers), <code>/gold-standard</code> (7), <code>/code-capsule</code> (14), <code>/draft</code> (8), <code>/figure</code> (9), <code>/peer-review</code> (10), <code>/ref-check</code> (10), <code>/submission-prep</code> (12), then <code>/cover-letter</code> and <code>/revision-response</code> for submission and the reviewer response. <code>/methods-audit</code> audits a paper's analysis scripts before you freeze, and <code>/literature-scan</code> supports discovery.</p>
+<h3 id="the-freeze-manifest">The freeze manifest<a class="headerlink" href="#the-freeze-manifest" title="Permanent link">&para;</a></h3>
+<p><code>/gold-standard</code> writes <code>MANIFEST.json</code> and <code>MANIFEST.md</code> into <code>gold_standard/</code> before the tag: every frozen file with its SHA-256, the scripts that make them in run order, the local modules those scripts import, the inputs they read, and the environment. <code>/code-capsule</code> reads it. A freeze that already exists without a manifest is never edited; <code>/code-capsule</code> builds the manifest outside it, under <code>outputs/code_capsule/</code>, from the files at the tag.</p>
+<p>Limits: dependency analysis covers Python scripts only (imports found with <code>ast</code>); dynamic imports and data files a script reads are not detected; nothing rewrites a script, so absolute paths and network use are reported, not fixed. The capsule uses the folder names of a Code Ocean capsule but has no Dockerfile or <code>metadata.yml</code>, uploads nothing, and was not tested on Code Ocean. Git LFS and Windows are untested.</p>
+<p>Each paper lives at <code>papers/{id}/</code> with <code>STATUS.md</code>, <code>PLAN.md</code>, <code>METHODS_LOG.md</code>, <code>NOTES.md</code>, <code>config.json</code>, and <code>drafts/ figures/ outputs/ reviews/ gold_standard/</code> subfolders. Duplicate <code>papers/example-paper/</code> to start a new one. See <a href="../guides/papers/">Papers &amp; the build engine</a> for the Markdown⇄Word tooling that sits inside this pipeline.</p>
+<h2 id="pluggable-backends">Pluggable backends<a class="headerlink" href="#pluggable-backends" title="Permanent link">&para;</a></h2>
+<p>Nothing in the core requires a database, a reference manager, or any external account. Both the data layer and the reference layer are chosen per-project in <code>research-config.yml</code> and can be upgraded later without touching any skill or script that reads through them.</p>
+<pre class="mermaid"><code>flowchart TB
+    subgraph Data["Database backend — research-config.yml: database.backend"]
+        direction LR
+        D0["Tier 0&lt;br/&gt;files&lt;br/&gt;(default, no server)"] --&gt; D1["Tier 1&lt;br/&gt;sqlite / duckdb&lt;br/&gt;(local file)"] --&gt; D2["Tier 2&lt;br/&gt;directus-local&lt;br/&gt;(Docker, free)"] --&gt; D3["Tier 3&lt;br/&gt;managed&lt;br/&gt;(any host)"]
+    end
+    subgraph Refs["Reference provider — research-config.yml: references.provider"]
+        direction LR
+        R0["bibtex&lt;br/&gt;(default, universal .bib/CSL-JSON)"]
+        R1["zotero&lt;br/&gt;(live, via community MCP)"]
+        R2["mendeley&lt;br/&gt;(via .bib export)"]
+    end</code></pre>
+<ul>
+<li><strong>Database tiers</strong> — start at <code>files</code> (Markdown/CSV/JSON, zero setup) and move up only when you need structured queries (<code>sqlite</code>/<code>duckdb</code>) or a full admin UI + API + MCP (<code>directus-local</code> via Docker, or <code>managed</code> on any host). Detail in <a href="../guides/databases/">Databases</a>.</li>
+<li><strong>Reference providers</strong> — <code>bibtex</code> works with any manager and needs no external service; <code>zotero</code> opts into a live library via MCP; <code>mendeley</code> is supported today via <code>.bib</code> export (no turnkey MCP exists yet). Detail in <a href="../guides/references/">References &amp; integrations</a>.</li>
+</ul>
+<p>Switching tiers is a config change plus <code>./setup.sh</code> — it re-renders <code>.mcp.json</code> with the right connector blocks, it never requires rewriting the skills or scripts that consume the data.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+      
+      <nav class="md-footer__inner md-grid" aria-label="Footer" >
+        
+          
+          <a href="../getting-started/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Getting Started">
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Previous
+              </span>
+              <div class="md-ellipsis">
+                Getting Started
+              </div>
+            </div>
+          </a>
+        
+        
+          
+          <a href="../rules-history/" class="md-footer__link md-footer__link--next" aria-label="Next: Rules history">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Next
+              </span>
+              <div class="md-ellipsis">
+                Rules history
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 11v2h12l-5.5 5.5 1.42 1.42L19.84 12l-7.92-7.92L10.5 5.5 16 11z"/></svg>
+            </div>
+          </a>
+        
+      </nav>
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.instant", "navigation.tracking", "navigation.tabs", "navigation.top", "navigation.footer", "content.code.copy", "content.action.edit", "search.suggest", "search.highlight"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  </body>
+</html>
