@@ -45,5 +45,10 @@ def test_pack_contents():
         "scripts/capsule/code_capsule.py",
         "scripts/capsule/capsule_verify.py",
         ".claude/skills/code-capsule/SKILL.md",
+        "scripts/references/ref_scan.py",
+        "scripts/submission/submission_scan.py",
+        ".claude/agents/reference-manager.md",
+        ".claude/agents/journal-submission-prep.md",
+        ".claude/skills/submission-prep/SKILL.md",
     ):
         assert required in paths, f"missing from tarball: {required}"

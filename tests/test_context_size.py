@@ -14,8 +14,9 @@ import re
 
 from conftest import REPO_ROOT
 
-# The measured total (34,208 bytes) rounded up to the next 100.
-BUDGET_BYTES = 34_300
+# The measured total (34,513 bytes) rounded up to the next 100. Raised from 34,300 for the two
+# agent descriptions added in #28 (journal-submission-prep, reference-manager); nothing was trimmed.
+BUDGET_BYTES = 34_600
 
 RULES = REPO_ROOT / ".claude" / "rules"
 SNAPSHOT = REPO_ROOT / "tests" / "data" / "rule_obligations.json"

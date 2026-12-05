@@ -31,14 +31,14 @@ WRITING = [
     ("9 · Figures", "/figure"),
     ("10 · Review", None),
     ("11 · QC draft", "/claim-audit"),
-    ("12 · Submit", "/cover-letter"),
+    ("12 · Submit", "/submission-prep"),
     ("13 · Revise", "/revision-response"),
     ("14 · Publish", None),
 ]
 SKILL_GROUPS = [
     ("Orient", ["/research", "/paper", "/setup"]),
     ("Discover", ["/literature-scan", "/lit-digest", "/zotero-audit", "/pdf-fill", "/librarian-team"]),
-    ("Write and submit", ["/draft", "/figure", "/ref-check", "/cover-letter", "/revision-response", "/peer-review"]),
+    ("Write and submit", ["/draft", "/figure", "/ref-check", "/submission-prep", "/cover-letter", "/revision-response", "/peer-review"]),
     ("Rigor and memory", ["/gold-standard", "/qc-team", "/claim-audit", "/consistency-check", "/code-capsule", "/methods-audit", "/rigor-check",
                           "/research-memory", "/recall", "/retro"]),
 ]

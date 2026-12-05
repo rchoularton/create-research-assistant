@@ -89,7 +89,8 @@ def _shallow(elem: ET.Element, tag: str, stop: tuple = ()):
 def _para_text_accepted(p: ET.Element) -> str:
     """
     Text of one paragraph with tracked changes RESOLVED to 'accepted':
-    keep <w:t> (unchanged + inserted runs), drop <w:delText> (deletions).
+    keep <w:t> (unchanged + inserted runs), drop <w:delText> (deletions) and
+    <w:moveFrom> content (text moved away; its destination <w:moveTo> is kept).
     Runs nested in <w:ins>/<w:del> are handled by which text element they
     carry. Text-box paragraphs anchored in this paragraph are included inline
     (space-separated); mc:Fallback copies and nested tables (extracted as
@@ -100,8 +101,8 @@ def _para_text_accepted(p: ET.Element) -> str:
     def walk(node: ET.Element) -> None:
         for child in node:
             tag = child.tag
-            if tag == MC_FALLBACK or tag == f"{W}tbl":
-                continue
+            if tag == MC_FALLBACK or tag == f"{W}tbl" or tag == f"{W}moveFrom":
+                continue      # moveFrom: text moved away (carried by w:t); moveTo is kept
             if tag == f"{W}t":
                 if child.text:
                     parts.append(child.text)

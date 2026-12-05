@@ -27,44 +27,44 @@
 <polygon points="765,98 757,102.5 757,93.5" fill="#57606a"/>
 <polyline points="869,98 891,98" fill="none" stroke="#57606a" stroke-width="1.8"/>
 <polygon points="899,98 891,102.5 891,93.5" fill="#57606a"/>
-<rect x="32" y="250" width="1136" height="130" rx="12" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
-<text x="1150" y="278" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#3f51b5">Writing</text>
-<rect x="52" y="298" width="104" height="60" rx="8" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
-<text x="104" y="323" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#1f2328">8 · Draft</text>
-<text x="104" y="343" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" fill="#57606a">/draft</text>
-<rect x="186" y="298" width="120" height="60" rx="8" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
-<text x="246" y="323" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#1f2328">9 · Figures</text>
-<text x="246" y="343" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" fill="#57606a">/figure</text>
-<rect x="336" y="298" width="120" height="60" rx="8" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
-<text x="396" y="333" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#1f2328">10 · Review</text>
-<rect x="486" y="298" width="137" height="60" rx="8" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
-<text x="554.5" y="323" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#1f2328">11 · QC draft</text>
-<text x="554.5" y="343" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" fill="#57606a">/claim-audit</text>
-<rect x="653" y="298" width="133" height="60" rx="8" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
+<rect x="20" y="250" width="1160" height="130" rx="12" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
+<text x="1162" y="278" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#3f51b5">Writing</text>
+<rect x="40" y="298" width="104" height="60" rx="8" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
+<text x="92" y="323" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#1f2328">8 · Draft</text>
+<text x="92" y="343" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" fill="#57606a">/draft</text>
+<rect x="174" y="298" width="120" height="60" rx="8" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
+<text x="234" y="323" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#1f2328">9 · Figures</text>
+<text x="234" y="343" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" fill="#57606a">/figure</text>
+<rect x="324" y="298" width="120" height="60" rx="8" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
+<text x="384" y="333" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#1f2328">10 · Review</text>
+<rect x="474" y="298" width="137" height="60" rx="8" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
+<text x="542.5" y="323" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#1f2328">11 · QC draft</text>
+<text x="542.5" y="343" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" fill="#57606a">/claim-audit</text>
+<rect x="641" y="298" width="157" height="60" rx="8" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
 <text x="719.5" y="323" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#1f2328">12 · Submit</text>
-<text x="719.5" y="343" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" fill="#57606a">/cover-letter</text>
-<rect x="816" y="298" width="173" height="60" rx="8" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
-<text x="902.5" y="323" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#1f2328">13 · Revise</text>
-<text x="902.5" y="343" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" fill="#57606a">/revision-response</text>
-<rect x="1019" y="298" width="129" height="60" rx="8" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
-<text x="1083.5" y="333" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#1f2328">14 · Publish</text>
-<polyline points="156,328 178,328" fill="none" stroke="#57606a" stroke-width="1.8"/>
-<polygon points="186,328 178,332.5 178,323.5" fill="#57606a"/>
-<polyline points="306,328 328,328" fill="none" stroke="#57606a" stroke-width="1.8"/>
-<polygon points="336,328 328,332.5 328,323.5" fill="#57606a"/>
-<polyline points="456,328 478,328" fill="none" stroke="#57606a" stroke-width="1.8"/>
-<polygon points="486,328 478,332.5 478,323.5" fill="#57606a"/>
-<polyline points="623,328 645,328" fill="none" stroke="#57606a" stroke-width="1.8"/>
-<polygon points="653,328 645,332.5 645,323.5" fill="#57606a"/>
-<polyline points="786,328 808,328" fill="none" stroke="#57606a" stroke-width="1.8"/>
-<polygon points="816,328 808,332.5 808,323.5" fill="#57606a"/>
-<polyline points="989,328 1011,328" fill="none" stroke="#57606a" stroke-width="1.8"/>
-<polygon points="1019,328 1011,332.5 1011,323.5" fill="#57606a"/>
+<text x="719.5" y="343" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" fill="#57606a">/submission-prep</text>
+<rect x="828" y="298" width="173" height="60" rx="8" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
+<text x="914.5" y="323" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#1f2328">13 · Revise</text>
+<text x="914.5" y="343" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" fill="#57606a">/revision-response</text>
+<rect x="1031" y="298" width="129" height="60" rx="8" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
+<text x="1095.5" y="333" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#1f2328">14 · Publish</text>
+<polyline points="144,328 166,328" fill="none" stroke="#57606a" stroke-width="1.8"/>
+<polygon points="174,328 166,332.5 166,323.5" fill="#57606a"/>
+<polyline points="294,328 316,328" fill="none" stroke="#57606a" stroke-width="1.8"/>
+<polygon points="324,328 316,332.5 316,323.5" fill="#57606a"/>
+<polyline points="444,328 466,328" fill="none" stroke="#57606a" stroke-width="1.8"/>
+<polygon points="474,328 466,332.5 466,323.5" fill="#57606a"/>
+<polyline points="611,328 633,328" fill="none" stroke="#57606a" stroke-width="1.8"/>
+<polygon points="641,328 633,332.5 633,323.5" fill="#57606a"/>
+<polyline points="798,328 820,328" fill="none" stroke="#57606a" stroke-width="1.8"/>
+<polygon points="828,328 820,332.5 820,323.5" fill="#57606a"/>
+<polyline points="1001,328 1023,328" fill="none" stroke="#57606a" stroke-width="1.8"/>
+<polygon points="1031,328 1023,332.5 1023,323.5" fill="#57606a"/>
 <rect x="495" y="176" width="210" height="64" rx="10" fill="#fde68a" stroke="#b45309" stroke-width="2.5"/>
 <text x="600" y="203" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#000000">Phase 7 · Freeze</text>
 <text x="600" y="224" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" fill="#000000">/gold-standard</text>
 <polyline points="949,128 949,208 713,208" fill="none" stroke="#57606a" stroke-width="1.8"/>
 <polygon points="705,208 713,203.5 713,212.5" fill="#57606a"/>
-<polyline points="495,208 104,208 104,290" fill="none" stroke="#57606a" stroke-width="1.8"/>
-<polygon points="104,298 99.5,290 108.5,290" fill="#57606a"/>
+<polyline points="495,208 92,208 92,290" fill="none" stroke="#57606a" stroke-width="1.8"/>
+<polygon points="92,298 87.5,290 96.5,290" fill="#57606a"/>
 </svg>
